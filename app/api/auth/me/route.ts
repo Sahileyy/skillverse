@@ -23,7 +23,9 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({ user: user || null });
+    const passed = user && await prisma.skillAssessment.findFirst({ where: { userId: user.id, purpose: "MENTOR", serverGraded: true, isVerified: true }, orderBy: { createdAt: "desc" }, select: { score: true } });
+    const safeUser = user ? { ...user, profile: user.profile ? { ...user.profile, mentorLevel: passed ? "Assessment passed" : null, mentorScore: passed?.score ?? null } : null } : null;
+    return NextResponse.json({ user: safeUser }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Get current user error:", error);
     return NextResponse.json({ user: null }, { status: 500 });

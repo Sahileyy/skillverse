@@ -12,6 +12,7 @@ export async function GET() {
     const assessments = await prisma.skillAssessment.findMany({
       where: { userId: session.id },
       orderBy: { createdAt: "desc" },
+      take: 50,
     });
 
     return NextResponse.json({ assessments });

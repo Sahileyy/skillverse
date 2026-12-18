@@ -33,6 +33,12 @@ enum BookingStatus {
   CANCELLED
 }
 
+enum ProjectStatus {
+  OPEN
+  CLOSED
+  REMOVED
+}
+
 enum RequestStatus {
   PENDING
   ACCEPTED
@@ -54,31 +60,34 @@ enum ReportTargetType {
 
 // 1. User
 model User {
-  id                  String                @id @default(cuid())
+  id                  String   @id @default(cuid())
   name                String
-  email               String                @unique
+  email               String   @unique
   passwordHash        String?
   image               String?
-  role                Role                  @default(STUDENT)
-  xp                  Int                   @default(0)
-  completedActivities String[]              @default([])
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
+  role                Role     @default(STUDENT)
+  xp                  Int      @default(0)
+  completedActivities String[] @default([])
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   profile             Profile?
-  posts               Post[]                @relation("MentorPosts")
-  sentBookings        Booking[]             @relation("StudentBookings")
-  recvBookings        Booking[]             @relation("MentorBookings")
-  reviewsGiven        Review[]              @relation("ReviewsGiven")
-  reviewsRecv         Review[]              @relation("ReviewsRecv")
-  user1Conversations  Conversation[]        @relation("User1Conversations")
-  user2Conversations  Conversation[]        @relation("User2Conversations")
+  posts               Post[]               @relation("MentorPosts")
+  sentBookings        Booking[]            @relation("StudentBookings")
+  recvBookings        Booking[]            @relation("MentorBookings")
+  reviewsGiven        Review[]             @relation("ReviewsGiven")
+  reviewsRecv         Review[]             @relation("ReviewsRecv")
+  user1Conversations  Conversation[]       @relation("User1Conversations")
+  user2Conversations  Conversation[]       @relation("User2Conversations")
   messages            Message[]
   assessments         SkillAssessment[]
-  projectPosts        ProjectPost[]         @relation("ProjectAuthor")
-  projectJoinRequests ProjectJoinRequest[]  @relation("StudentJoinRequests")
-  reportsCreated      Report[]              @relation("Reporter")
-  reportsReceived     Report[]              @relation("ReportedUser")
+  projectPosts        ProjectPost[]        @relation("ProjectAuthor")
+  projectJoinRequests ProjectJoinRequest[] @relation("StudentJoinRequests")
+  reportsCreated      Report[]             @relation("Reporter")
+  reportsReceived     Report[]             @relation("ReportedUser")
+  assessmentAttempts  AssessmentAttempt[]
+  pointEntries        PointEntry[]
+  learningPlans       LearningPlan[]
 }
 
 // 2. Profile
@@ -104,37 +113,46 @@ model Post {
   id           String      @id @default(cuid())
   userId       String
   user         User        @relation("MentorPosts", fields: [userId], references: [id], onDelete: Cascade)
-  skillName    String      // e.g. "Python", "React", "UI Design"
-  category     String      // e.g. "Programming", "Design", "Data Science"
-  title        String      // e.g. "Learn Python DSA from scratch"
-  description  String      // Detailed info on what is offered
+  skillName    String // e.g. "Python", "React", "UI Design"
+  category     String // e.g. "Programming", "Design", "Data Science"
+  title        String // e.g. "Learn Python DSA from scratch"
+  description  String // Detailed info on what is offered
   pricingType  PricingType @default(FREE)
-  priceAmount  Float?      // Price if PAID
-  availability String?     // e.g. "Weekends 6 PM - 9 PM"
+  priceAmount  Float? // Price if PAID
+  availability String? // e.g. "Weekends 6 PM - 9 PM"
   status       PostStatus  @default(ACTIVE)
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  bookings     Booking[]
-  reports      Report[]    @relation("ReportedPost")
+  bookings Booking[]
+  reports  Report[]      @relation("ReportedPost")
+  slots    SessionSlot[]
 }
 
 // 4. Booking (Student session requests)
 model Booking {
-  id          String        @id @default(cuid())
-  postId      String
-  post        Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
-  studentId   String
-  mentorId    String
-  student     User          @relation("StudentBookings", fields: [studentId], references: [id], onDelete: Cascade)
-  mentor      User          @relation("MentorBookings", fields: [mentorId], references: [id], onDelete: Cascade)
-  status      BookingStatus @default(PENDING)
-  scheduledAt DateTime?
-  meetingUrl  String?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  id                 String        @id @default(cuid())
+  postId             String
+  post               Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  studentId          String
+  mentorId           String
+  student            User          @relation("StudentBookings", fields: [studentId], references: [id], onDelete: Cascade)
+  mentor             User          @relation("MentorBookings", fields: [mentorId], references: [id], onDelete: Cascade)
+  status             BookingStatus @default(PENDING)
+  scheduledAt        DateTime?
+  meetingUrl         String?
+  slotId             String?
+  slot               SessionSlot?  @relation(fields: [slotId], references: [id], onDelete: SetNull)
+  endsAt             DateTime?
+  studentConfirmedAt DateTime?
+  mentorConfirmedAt  DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 
-  reviews     Review[]
+  reviews Review[]
+
+  @@index([mentorId, status, scheduledAt])
+  @@index([studentId, status, scheduledAt])
 }
 
 // 5. Review (1-5 star ratings & feedback)
@@ -146,22 +164,24 @@ model Review {
   targetId  String
   author    User     @relation("ReviewsGiven", fields: [authorId], references: [id], onDelete: Cascade)
   target    User     @relation("ReviewsRecv", fields: [targetId], references: [id], onDelete: Cascade)
-  rating    Int      // 1 to 5
+  rating    Int // 1 to 5
   comment   String
   createdAt DateTime @default(now())
+
+  @@index([bookingId, authorId])
 }
 
 // 6. Conversation (1-on-1 direct chat)
 model Conversation {
-  id        String    @id @default(cuid())
+  id        String   @id @default(cuid())
   user1Id   String
   user2Id   String
-  user1     User      @relation("User1Conversations", fields: [user1Id], references: [id], onDelete: Cascade)
-  user2     User      @relation("User2Conversations", fields: [user2Id], references: [id], onDelete: Cascade)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  user1     User     @relation("User1Conversations", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2     User     @relation("User2Conversations", fields: [user2Id], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  messages  Message[]
+  messages Message[]
 
   @@unique([user1Id, user2Id])
 }
@@ -175,34 +195,97 @@ model Message {
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
   content        String
   isRead         Boolean      @default(false)
+  isSystem       Boolean      @default(false)
   createdAt      DateTime     @default(now())
 
-  reports        Report[]     @relation("ReportedMessage")
+  reports Report[] @relation("ReportedMessage")
 }
 
 // 8. SkillAssessment (AI Skill Test)
 model SkillAssessment {
-  id         String   @id @default(cuid())
-  userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  skillName  String
-  score      Float
-  isVerified Boolean  @default(false)
-  feedback   String
-  createdAt  DateTime @default(now())
+  id           String             @id @default(cuid())
+  userId       String
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skillName    String
+  score        Float
+  isVerified   Boolean            @default(false)
+  feedback     String
+  createdAt    DateTime           @default(now())
+  serverGraded Boolean            @default(false)
+  purpose      String             @default("SKILL")
+  difficulty   String?
+  attempt      AssessmentAttempt?
+}
+
+// Answers stay on the server until an owned, expiring attempt is submitted.
+model AssessmentAttempt {
+  id          String           @id @default(cuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skillName   String
+  difficulty  String
+  purpose     String
+  source      String
+  quiz        Json
+  createdAt   DateTime         @default(now())
+  expiresAt   DateTime
+  submittedAt DateTime?
+  answers     Json?
+  resultId    String?          @unique
+  result      SkillAssessment? @relation(fields: [resultId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
+
+model SessionSlot {
+  id        String    @id @default(cuid())
+  postId    String
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  startsAt  DateTime
+  endsAt    DateTime
+  createdAt DateTime  @default(now())
+  bookings  Booking[]
+
+  @@unique([postId, startsAt])
+}
+
+// Unique award keys make retries and concurrent requests safe.
+model PointEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
+  amount    Int
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, key])
+  @@index([userId, createdAt])
+}
+
+model LearningPlan {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source    String
+  guidance  Json
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // 9. ProjectPost (Community project collaboration board)
 model ProjectPost {
-  id           String               @id @default(cuid())
+  status       ProjectStatus @default(OPEN)
+  id           String        @id @default(cuid())
   userId       String
-  user         User                 @relation("ProjectAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  user         User          @relation("ProjectAuthor", fields: [userId], references: [id], onDelete: Cascade)
   title        String
   description  String
   skillsNeeded String[]
   contactInfo  String
-  createdAt    DateTime             @default(now())
-  updatedAt    DateTime             @updatedAt
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
   joinRequests ProjectJoinRequest[]
   reports      Report[]             @relation("ReportedProjectPost")
@@ -210,36 +293,45 @@ model ProjectPost {
 
 // 10. ProjectJoinRequest (Student request + Team head approval)
 model ProjectJoinRequest {
-  id            String        @id @default(cuid())
-  projectId     String
-  project       ProjectPost   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  studentId     String
-  student       User          @relation("StudentJoinRequests", fields: [studentId], references: [id], onDelete: Cascade)
-  message       String?
-  status        RequestStatus @default(PENDING)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id        String        @id @default(cuid())
+  projectId String
+  project   ProjectPost   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User          @relation("StudentJoinRequests", fields: [studentId], references: [id], onDelete: Cascade)
+  message   String?
+  status    RequestStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
 
   @@unique([projectId, studentId])
 }
 
 // 11. Report (Admin moderation for inappropriate content)
 model Report {
-  id            String           @id @default(cuid())
-  reporterId    String
-  reporter      User             @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  targetType    ReportTargetType
-  reportedUserId String?
-  reportedUser  User?            @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: Cascade)
-  reportedPostId String?
-  reportedPost  Post?            @relation("ReportedPost", fields: [reportedPostId], references: [id], onDelete: Cascade)
+  id                String           @id @default(cuid())
+  reporterId        String
+  reporter          User             @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType        ReportTargetType
+  reportedUserId    String?
+  reportedUser      User?            @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  reportedPostId    String?
+  reportedPost      Post?            @relation("ReportedPost", fields: [reportedPostId], references: [id], onDelete: Cascade)
   reportedProjectId String?
-  reportedProject ProjectPost?   @relation("ReportedProjectPost", fields: [reportedProjectId], references: [id], onDelete: Cascade)
+  reportedProject   ProjectPost?     @relation("ReportedProjectPost", fields: [reportedProjectId], references: [id], onDelete: Cascade)
   reportedMessageId String?
-  reportedMessage Message?       @relation("ReportedMessage", fields: [reportedMessageId], references: [id], onDelete: Cascade)
-  reason        String
-  status        ReportStatus     @default(PENDING)
-  adminNotes    String?
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  reportedMessage   Message?         @relation("ReportedMessage", fields: [reportedMessageId], references: [id], onDelete: Cascade)
+  reason            String
+  status            ReportStatus     @default(PENDING)
+  adminNotes        String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+}
+
+// Shared database limits work across serverless instances; keys contain hashes, not emails.
+model RequestLimit {
+  key       String   @id
+  count     Int      @default(1)
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }

@@ -24,6 +24,7 @@ export const createPostSchema = z.object({
 export const updatePostStatusSchema = z.object({
   id: z.string().min(1, "Post ID is required"),
   status: z.enum(["ACTIVE", "PAUSED", "REMOVED"]),
+  makeFree: z.boolean().optional(),
 });
 
 export type CreatePostInput = z.infer<typeof createPostSchema>;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { PostStatus, PricingType, Role } from "@prisma/client";
 
@@ -27,7 +28,10 @@ export async function GET(req: NextRequest) {
       }>;
     } = {};
 
-    if (status !== "ALL" && (status === "ACTIVE" || status === "PAUSED" || status === "REMOVED")) {
+    if (
+      status !== "ALL" &&
+      (status === "ACTIVE" || status === "PAUSED" || status === "REMOVED")
+    ) {
       whereClause.status = status as PostStatus;
     }
 
@@ -76,10 +80,13 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ posts });
+    return NextResponse.json(
+      { posts },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   } catch (error: unknown) {
     console.error("Admin Posts GET Error:", error);
-    const message = error instanceof Error ? error.message : "Internal error fetching posts";
+    const message = "Unable to complete the admin request";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
@@ -91,16 +98,36 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    const body = await req.json();
-    const { postId, status } = body;
-
-    if (!postId || !status) {
-      return NextResponse.json({ error: "postId and status are required" }, { status: 400 });
-    }
-
-    if (status !== "ACTIVE" && status !== "PAUSED" && status !== "REMOVED") {
-      return NextResponse.json({ error: "Invalid status value" }, { status: 400 });
-    }
+    const parsed = z
+      .object({
+        postId: z.string().min(1).max(100),
+        status: z.enum(["ACTIVE", "PAUSED", "REMOVED"]),
+      })
+      .strict()
+      .safeParse(await req.json());
+    if (!parsed.success)
+      return NextResponse.json(
+        { error: "Choose a valid offering and status" },
+        { status: 400 },
+      );
+    const { postId, status } = parsed.data;
+    const existing = await prisma.post.findUnique({
+      where: { id: postId },
+      select: { pricingType: true },
+    });
+    if (!existing)
+      return NextResponse.json(
+        { error: "Offering not found" },
+        { status: 404 },
+      );
+    if (status === "ACTIVE" && existing.pricingType === "PAID")
+      return NextResponse.json(
+        {
+          error:
+            "The owner must convert this legacy offering to free before it can be activated",
+        },
+        { status: 409 },
+      );
 
     const updated = await prisma.post.update({
       where: { id: postId },
@@ -121,7 +148,7 @@ export async function PATCH(req: NextRequest) {
     });
   } catch (error: unknown) {
     console.error("Admin Posts PATCH Error:", error);
-    const message = error instanceof Error ? error.message : "Internal error updating post";
+    const message = "Unable to complete the admin request";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
@@ -137,17 +164,30 @@ export async function DELETE(req: NextRequest) {
     const postId = searchParams.get("postId");
 
     if (!postId) {
-      return NextResponse.json({ error: "postId is required" }, { status: 400 });
+      return NextResponse.json(
+        { error: "postId is required" },
+        { status: 400 },
+      );
     }
 
-    await prisma.post.delete({
+    if (postId.length > 100)
+      return NextResponse.json({ error: "Invalid offering" }, { status: 400 });
+    const removed = await prisma.post.updateMany({
       where: { id: postId },
+      data: { status: "REMOVED" },
     });
+    if (!removed.count)
+      return NextResponse.json(
+        { error: "Offering not found" },
+        { status: 404 },
+      );
 
-    return NextResponse.json({ message: "Post permanently deleted" });
+    return NextResponse.json({
+      message: "Post removed; session history retained",
+    });
   } catch (error: unknown) {
     console.error("Admin Posts DELETE Error:", error);
-    const message = error instanceof Error ? error.message : "Internal error deleting post";
+    const message = "Unable to complete the admin request";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

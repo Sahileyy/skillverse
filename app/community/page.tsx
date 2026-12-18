@@ -1,21 +1,21 @@
 import CommunityProjectsView from "@/components/community/community-projects-view";
 import LoginModalProvider from "@/components/auth/login-modal-provider";
-import SiteHeader from "@/components/layout/site-header";
-import SiteFooter from "@/components/layout/site-footer";
+import WorkspaceShell from "@/components/layout/workspace-shell";
 
 export const metadata = {
   title: "Community Projects & Collaboration — SkillVerse",
-  description: "Join open student projects, collaborate with peer engineers and mentors, and build real-world software on SkillVerse.",
+  description:
+    "Join open student projects, collaborate with peer engineers and mentors, and build real-world software on SkillVerse.",
 };
 
 export default function CommunityPage() {
   return (
-    <main className="min-h-screen bg-white font-sans text-slate-900">
+    <div>
       <LoginModalProvider>
-        <SiteHeader />
-        <CommunityProjectsView />
-        <SiteFooter />
+        <WorkspaceShell>
+          <CommunityProjectsView />
+        </WorkspaceShell>
       </LoginModalProvider>
-    </main>
+    </div>
   );
 }

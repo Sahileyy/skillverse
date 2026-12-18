@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
-const DEFAULT_MODEL = "llama-3.3-70b-versatile";
-const FAST_MODEL = "llama-3.1-8b-instant";
+const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const FAST_MODEL = "openai/gpt-oss-20b";
 
 export type GroqChatMessage = {
   role: "system" | "user" | "assistant";
@@ -10,13 +10,18 @@ export type GroqChatMessage = {
 };
 
 // Zod Schema for generated assessment question
-export const groqQuizQuestionSchema = z.object({
-  id: z.number(),
-  question: z.string().min(5),
-  options: z.array(z.string().min(1)).min(3).max(5),
-  correctAnswer: z.number().min(0).max(4),
-  explanation: z.string().min(5),
-});
+export const groqQuizQuestionSchema = z
+  .object({
+    id: z.number(),
+    question: z.string().min(5),
+    options: z.array(z.string().min(1)).min(3).max(5),
+    correctAnswer: z.number().int().min(0).max(4),
+    explanation: z.string().min(5),
+  })
+  .refine(
+    (q) => q.correctAnswer < q.options.length,
+    "Correct answer must reference an option",
+  );
 
 export const groqQuizResponseSchema = z.object({
   skillName: z.string(),
@@ -63,13 +68,16 @@ export const groqSkillValidationSchema = z.object({
   matchingStrengths: z.array(z.string()),
   emergingSkills: z.array(z.string()),
   criticalGaps: z.array(z.string()),
-  recommendedAssessments: z.array(
-    z.object({
-      skillName: z.string(),
-      reason: z.string(),
-      difficulty: z.enum(["SIMPLE", "MEDIUM", "HARD"]),
-    })
-  ).min(1).max(5),
+  recommendedAssessments: z
+    .array(
+      z.object({
+        skillName: z.string(),
+        reason: z.string(),
+        difficulty: z.enum(["SIMPLE", "MEDIUM", "HARD"]),
+      }),
+    )
+    .min(1)
+    .max(5),
 });
 
 export type GroqSkillValidation = z.infer<typeof groqSkillValidationSchema>;
@@ -81,7 +89,7 @@ export async function callGroqChat({
   messages,
   temperature = 0.2,
   responseJson = true,
-  model = DEFAULT_MODEL,
+  model = process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL,
 }: {
   messages: GroqChatMessage[];
   temperature?: number;
@@ -98,6 +106,10 @@ export async function callGroqChat({
       model,
       messages,
       temperature,
+      max_completion_tokens: 4096,
+      ...(model.startsWith("openai/gpt-oss-")
+        ? { reasoning_effort: "low" }
+        : {}),
     };
 
     if (responseJson) {
@@ -107,18 +119,26 @@ export async function callGroqChat({
     const res = await fetch(GROQ_API_URL, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${apiKey}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(12000),
     });
 
     if (!res.ok) {
-      const errText = await res.text();
-      console.warn(`Groq API responded with status ${res.status}:`, errText);
-      // Fallback to fast model if default model hit rate limits or errors
-      if (model !== FAST_MODEL && res.status >= 500) {
-        return callGroqChat({ messages, temperature, responseJson, model: FAST_MODEL });
+      console.warn(`Groq API responded with status ${res.status}`);
+      // One bounded fallback for retired/unavailable models or exhausted model quotas.
+      if (
+        model !== FAST_MODEL &&
+        ([404, 410, 429].includes(res.status) || res.status >= 500)
+      ) {
+        return callGroqChat({
+          messages,
+          temperature,
+          responseJson,
+          model: FAST_MODEL,
+        });
       }
       return null;
     }
@@ -161,28 +181,36 @@ export async function generateGroqAssessment({
   let difficultyGuidelines = "";
   if (isMentor) {
     if (normDifficulty === "SIMPLE") {
-      difficultyGuidelines = "LEVEL: SIMPLE (Associate Tier). Focus on clear concept explanations to junior learners, foundational code hygiene, and identifying beginner syntax pitfalls.";
+      difficultyGuidelines =
+        "LEVEL: SIMPLE (Associate Tier). Focus on clear concept explanations to junior learners, foundational code hygiene, and identifying beginner syntax pitfalls.";
     } else if (normDifficulty === "HARD") {
-      difficultyGuidelines = "LEVEL: HARD (Master Architect Tier). Focus on complex system architecture, diagnosing subtle race conditions/concurrency bugs in student PRs, high-throughput scaling trade-offs, and capstone auditing.";
+      difficultyGuidelines =
+        "LEVEL: HARD (Master Architect Tier). Focus on complex system architecture, diagnosing subtle race conditions/concurrency bugs in student PRs, high-throughput scaling trade-offs, and capstone auditing.";
     } else {
-      difficultyGuidelines = "LEVEL: MEDIUM (Senior Tier). Focus on real-world code reviews, refactoring anti-patterns, guiding learners through practical debugging, and architectural modularity.";
+      difficultyGuidelines =
+        "LEVEL: MEDIUM (Senior Tier). Focus on real-world code reviews, refactoring anti-patterns, guiding learners through practical debugging, and architectural modularity.";
     }
   } else {
     if (normDifficulty === "SIMPLE") {
-      difficultyGuidelines = "LEVEL: SIMPLE (Beginner). Focus on core language fundamentals, essential syntax, standard libraries, and primary principles without tricky edge cases.";
+      difficultyGuidelines =
+        "LEVEL: SIMPLE (Beginner). Focus on core language fundamentals, essential syntax, standard libraries, and primary principles without tricky edge cases.";
     } else if (normDifficulty === "HARD") {
-      difficultyGuidelines = "LEVEL: HARD (Advanced). Focus on deep framework internals, concurrency, memory/performance profiling, algorithmic trade-offs, and production edge cases.";
+      difficultyGuidelines =
+        "LEVEL: HARD (Advanced). Focus on deep framework internals, concurrency, memory/performance profiling, algorithmic trade-offs, and production edge cases.";
     } else {
-      difficultyGuidelines = "LEVEL: MEDIUM (Intermediate). Focus on practical day-to-day scenarios, asynchronous flow, component/state patterns, and real-world debugging.";
+      difficultyGuidelines =
+        "LEVEL: MEDIUM (Intermediate). Focus on practical day-to-day scenarios, asynchronous flow, component/state patterns, and real-world debugging.";
     }
   }
 
-  const profileContext = candidateProfile ? `
+  const profileContext = candidateProfile
+    ? `
 Candidate Profile Context:
 - Headline: ${candidateProfile.headline || "Not specified"}
 - Verified Profile Skills: ${candidateProfile.skills?.join(", ") || "General"}
 - Background: ${candidateProfile.education || candidateProfile.bio || "General Background"}
-` : "";
+`
+    : "";
 
   const prompt = `You are a Principal Technical Assessor and Domain Lead for SkillVerse evaluating candidates for the role/position: "${role}".
 Target Skill to assess: "${skill}".
@@ -228,7 +256,8 @@ Respond with ONLY valid JSON (no markdown formatting, no code fencing). The JSON
   const messages: GroqChatMessage[] = [
     {
       role: "system",
-      content: "You are an expert technical evaluator and curriculum architect. Output strictly valid JSON conforming to the requested schema.",
+      content:
+        "You are an expert technical evaluator and curriculum architect. Output strictly valid JSON conforming to the requested schema.",
     },
     {
       role: "user",
@@ -289,7 +318,7 @@ Respond with ONLY valid JSON (no markdown formatting, no code fencing). The JSON
 {
   "targetRole": "${targetRole}",
   "careerSummary": "2-3 sentence strategic executive summary of the pathway and employment outlook.",
-  "marketDemand": "e.g. High Demand (94% hiring index)",
+  "marketDemand": "No live labor-market data",
   "estimatedMonths": "e.g. 4 - 6 Months",
   "keySkillGaps": ["Gap 1", "Gap 2", "Gap 3"],
   "milestones": [
@@ -344,7 +373,8 @@ Respond with ONLY valid JSON (no markdown formatting, no code fencing). The JSON
   const messages: GroqChatMessage[] = [
     {
       role: "system",
-      content: "You are an elite software career strategist. Output strictly valid JSON conforming to the requested schema.",
+      content:
+        "You are an elite software career strategist. Output strictly valid JSON conforming to the requested schema.",
     },
     {
       role: "user",
@@ -389,6 +419,7 @@ export async function validateProfileSkillsWithGroq({
   if (!normRole) return null;
 
   const prompt = `You are a Principal Talent Assessor and Industry Competency Auditor for SkillVerse.
+Give learning suggestions only, based on self-reported information. Do not claim skills, employment readiness, identity, or professional competency have been verified. Scores are rough AI estimates, not measured ability.
 Evaluate the candidate's declared profile skills and background against real-world industry requirements for the target position: "${normRole}".
 Notice: The position can be ANY field (e.g. Software Developer, Digital Marketer, UI/UX Designer, Data Analyst, Product Manager, Cyber Security Specialist, SEO Strategist, Financial Analyst, etc.).
 
@@ -401,7 +432,7 @@ CANDIDATE DETAILS:
 
 EVALUATION OBJECTIVES:
 1. "overallFitScore": Integer between 0 and 100 representing how well their current skill profile aligns with typical requirements for "${normRole}".
-2. "readinessLevel": "Foundational Learner" (0-45%), "Developing Candidate" (46-70%), "Competent Practitioner" (71-85%), or "Job-Ready Specialist" (86-100%).
+2. "readinessLevel": "Foundational Learner" (0-45%), "Developing Candidate" (46-70%), "Some listed coverage" (71-85%), or "Broader listed coverage" (86-100%).
 3. "analysisSummary": A crisp 2-3 sentence strategic summary analyzing their current fit, strengths, and primary gap for "${normRole}".
 4. "matchingStrengths": Array of skills from their profile that directly support "${normRole}".
 5. "emergingSkills": Array of skills that are tangentially relevant or partially developed.
@@ -433,7 +464,8 @@ Respond with ONLY valid JSON (no markdown formatting, no code fencing). The JSON
   const messages: GroqChatMessage[] = [
     {
       role: "system",
-      content: "You are an elite talent auditor and industry skill competency evaluator. Output strictly valid JSON conforming to the requested schema.",
+      content:
+        "You are an elite talent auditor and industry skill competency evaluator. Output strictly valid JSON conforming to the requested schema.",
     },
     {
       role: "user",
@@ -455,52 +487,5 @@ Respond with ONLY valid JSON (no markdown formatting, no code fencing). The JSON
     }
   }
 
-  // Graceful intelligent fallback if Groq API key is missing or rate limited
-  const isMarketing = normRole.toLowerCase().includes("market") || normRole.toLowerCase().includes("seo") || normRole.toLowerCase().includes("growth") || normRole.toLowerCase().includes("content");
-  const isDeveloper = normRole.toLowerCase().includes("dev") || normRole.toLowerCase().includes("software") || normRole.toLowerCase().includes("engineer") || normRole.toLowerCase().includes("code");
-  const isDesign = normRole.toLowerCase().includes("design") || normRole.toLowerCase().includes("ui") || normRole.toLowerCase().includes("ux");
-
-  let matchingStrengths: string[] = [];
-  let criticalGaps: string[] = [];
-  let recommendedAssessments: GroqSkillValidation["recommendedAssessments"] = [];
-
-  if (isMarketing) {
-    matchingStrengths = skills.filter((s) => /market|seo|social|content|copy|ads|analytics/i.test(s));
-    criticalGaps = ["Technical SEO & Core Web Vitals", "PPC & Meta Ads Strategy", "Conversion Rate Optimization (CRO)", "GA4 & Marketing Attribution"];
-    recommendedAssessments = [
-      { skillName: "SEO & Search Engine Algorithms", reason: "Demonstrates organic search acquisition mastery", difficulty: "MEDIUM" },
-      { skillName: "Paid Advertising & ROAS Optimization", reason: "Validates campaign budgeting and cost-per-click efficiency", difficulty: "MEDIUM" },
-      { skillName: "Web Analytics & Conversion Tracking", reason: "Shows data-driven experimentation skills", difficulty: "SIMPLE" },
-    ];
-  } else if (isDesign) {
-    matchingStrengths = skills.filter((s) => /design|figma|ui|ux|wireframe|user/i.test(s));
-    criticalGaps = ["Design Systems Architecture", "Usability Testing & Heuristics", "Interactive Prototyping", "Information Architecture"];
-    recommendedAssessments = [
-      { skillName: "UI/UX Design Systems & Tokens", reason: "Validates ability to build scalable design component libraries", difficulty: "MEDIUM" },
-      { skillName: "User Research & Usability Testing", reason: "Proves user-centric product validation capability", difficulty: "SIMPLE" },
-      { skillName: "Interaction Design & Micro-animations", reason: "Demonstrates high-fidelity product polish", difficulty: "HARD" },
-    ];
-  } else {
-    matchingStrengths = skills.filter((s) => /react|node|python|sql|java|typescript|next|docker|api|dev/i.test(s));
-    criticalGaps = ["System Architecture & Scalability", "Clean Code & PR Review Hygiene", "Automated Testing & CI/CD", "Database Indexing & Performance"];
-    recommendedAssessments = [
-      { skillName: skills[0] || "Full-Stack Software Architecture", reason: "Validates end-to-end implementation capability", difficulty: "MEDIUM" },
-      { skillName: "Data Structures & Algorithmic Efficiency", reason: "Tests core problem solving and memory constraints", difficulty: "MEDIUM" },
-      { skillName: "RESTful & GraphQL API Design", reason: "Proves backend contract integrity and security", difficulty: "HARD" },
-    ];
-  }
-
-  const fitScore = Math.min(95, Math.max(35, matchingStrengths.length * 20 + (skills.length > 0 ? 25 : 10)));
-  const readiness = fitScore >= 80 ? "Job-Ready Specialist" : fitScore >= 60 ? "Competent Practitioner" : "Developing Candidate";
-
-  return {
-    targetRole: normRole,
-    overallFitScore: fitScore,
-    readinessLevel: readiness,
-    analysisSummary: `Evaluated ${skills.length} declared skills against industry benchmarks for ${normRole}. Demonstrates relevant capability in ${matchingStrengths.slice(0, 2).join(", ") || "core fundamentals"}, with key advancement opportunities in ${criticalGaps.slice(0, 2).join(" and ")}.`,
-    matchingStrengths: matchingStrengths.length > 0 ? matchingStrengths : skills.slice(0, 2),
-    emergingSkills: skills.filter((s) => !matchingStrengths.includes(s)),
-    criticalGaps,
-    recommendedAssessments,
-  };
+  return null;
 }

@@ -1,21 +1,21 @@
 import ProfileView from "@/components/profile/profile-view";
 import LoginModalProvider from "@/components/auth/login-modal-provider";
-import SiteHeader from "@/components/layout/site-header";
-import SiteFooter from "@/components/layout/site-footer";
+import WorkspaceShell from "@/components/layout/workspace-shell";
 
 export const metadata = {
   title: "My Profile — SkillVerse",
-  description: "View and edit your SkillVerse profile, learning progress, verified skills, and experience points.",
+  description:
+    "View and edit your SkillVerse profile, learning progress, self-reported skills and assessment results, and experience points.",
 };
 
 export default function ProfilePage() {
   return (
-    <main className="min-h-screen bg-white font-sans text-slate-900">
+    <div>
       <LoginModalProvider>
-        <SiteHeader />
-        <ProfileView />
-        <SiteFooter />
+        <WorkspaceShell>
+          <ProfileView />
+        </WorkspaceShell>
       </LoginModalProvider>
-    </main>
+    </div>
   );
 }

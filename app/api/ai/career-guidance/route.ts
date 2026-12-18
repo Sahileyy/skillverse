@@ -1,156 +1,105 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { generateGroqCareerGuidance, GroqCareerGuidance } from "@/lib/groq";
-
-const requestSchema = z.object({
-  targetRole: z.string().min(2, "Target role must be at least 2 characters").max(80),
-});
-
-const FALLBACK_GUIDANCE: Record<string, GroqCareerGuidance> = {
-  default: {
-    targetRole: "Full-Stack Software Engineer",
-    careerSummary: "Full-Stack engineering remains one of the highest-volume career sectors worldwide, bridging client experience with high-throughput backend infrastructure and cloud services.",
-    marketDemand: "High Demand (94% industry hiring rate)",
-    estimatedMonths: "4 - 6 Months",
-    keySkillGaps: [
-      "Production React 19 RSC & Server Actions",
-      "Relational Database indexing, transactions, and Prisma ORM",
-      "End-to-end authentication security and JWT cookie session management",
-    ],
-    milestones: [
-      {
-        id: "m-1",
-        stage: "BASELINE",
-        title: "Stage 1: Modern JavaScript & Component Architecture",
-        description: "Master modern TypeScript ES6+, component state isolation, and UI styling with Tailwind CSS.",
-        skills: ["TypeScript", "React 19", "Tailwind CSS", "Git"],
-        resources: ["React Documentation", "TypeScript Handbook"],
-        recommendedMentorRole: "Frontend Engineer",
-      },
-      {
-        id: "m-2",
-        stage: "SKILL_GAP",
-        title: "Stage 2: Server-Side Rendering & App Routing",
-        description: "Build performant server-rendered web applications with Next.js App Router, caching strategies, and streaming SSR.",
-        skills: ["Next.js App Router", "Server Components", "API Routes"],
-        resources: ["Next.js 16 Documentation", "Web Performance Vitals"],
-        recommendedMentorRole: "Senior Full-Stack Engineer",
-      },
-      {
-        id: "m-3",
-        stage: "RECOMMENDED",
-        title: "Stage 3: Relational Databases & Backend API Security",
-        description: "Design normalized PostgreSQL database schemas, write type-safe queries with Prisma ORM, and secure endpoints with JWT sessions.",
-        skills: ["PostgreSQL", "Prisma ORM", "Jose JWT Auth", "Zod Validation"],
-        resources: ["PostgreSQL Tutorial", "Prisma Guides"],
-        recommendedMentorRole: "Backend Architect",
-      },
-      {
-        id: "m-4",
-        stage: "CAPSTONE",
-        title: "Stage 4: Production Capstone Project & Cloud Deployment",
-        description: "Architect and deploy a live multi-user SaaS application with database migrations and automated deployment workflows.",
-        skills: ["CI/CD Pipelines", "Docker", "Vercel / AWS Deployment"],
-        resources: ["Docker Curriculum", "Vercel Guides"],
-        recommendedMentorRole: "Principal Systems Mentor",
-      },
-    ],
-    capstoneProjectIdea: {
-      title: "Real-Time Collaborative Developer Learning Hub",
-      description: "A production-grade web application featuring 1-on-1 peer scheduling, interactive chat rooms, and automated code review workflows.",
-      deliverables: [
-        "Production Next.js 16 + PostgreSQL schema with Prisma ORM",
-        "Role-based authentication (Student / Mentor / Admin)",
-        "Live deployed application with automated CI/CD and mobile responsive design",
-      ],
-    },
-  },
-};
-
-export async function POST(req: NextRequest) {
+import { allowRequest } from "@/lib/rate-limit";
+import { getSession } from "@/lib/auth";
+import {
+  generateGroqCareerGuidance,
+  groqCareerGuidanceSchema,
+} from "@/lib/groq";
+import { templateGuidance } from "@/lib/roadmaps";
+const schema = z
+  .object({
+    targetRole: z.string().trim().min(2).max(80),
+    template: z.enum(["fullstack", "aiml", "uiux"]).optional(),
+  })
+  .strict();
+export async function GET() {
+  const session = await getSession();
+  if (!session)
+    return NextResponse.json(
+      { error: "Sign in to see your plans" },
+      { status: 401 },
+    );
+  const plans = await prisma.learningPlan.findMany({
+    where: { userId: session.id },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+  });
+  return NextResponse.json(
+    { plans },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+export async function POST(request: Request) {
   try {
     const session = await getSession();
-
-    let currentSkills: string[] = [];
-    let interests: string[] = [];
-    let education = "";
-    let latestScore: number | null = null;
-
-    if (session) {
-      const user = await prisma.user.findUnique({
-        where: { id: session.id },
-        select: {
-          profile: {
-            select: {
-              skills: true,
-              interests: true,
-              education: true,
-            },
-          },
-          assessments: {
-            orderBy: { createdAt: "desc" },
-            take: 1,
-            select: { score: true },
-          },
-        },
-      });
-
-      if (user?.profile) {
-        currentSkills = user.profile.skills || [];
-        interests = user.profile.interests || [];
-        education = user.profile.education || "";
-      }
-      if (user?.assessments && user.assessments.length > 0) {
-        latestScore = user.assessments[0].score;
-      }
-    }
-
-    const body = await req.json();
-    const parsed = requestSchema.safeParse(body);
-
-    if (!parsed.success) {
+    if (!session)
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid target role" },
-        { status: 400 }
+        { error: "Sign in to save a learning plan" },
+        { status: 401 },
       );
-    }
-
-    const { targetRole } = parsed.data;
-
-    // Attempt generation with Groq AI
-    const groqGuidance = await generateGroqCareerGuidance({
-      targetRole,
-      currentSkills,
-      interests,
-      education,
-      assessmentScore: latestScore,
+    const parsed = schema.safeParse(await request.json());
+    if (!parsed.success)
+      return NextResponse.json(
+        { error: parsed.error.issues[0].message },
+        { status: 400 },
+      );
+    if (!(await allowRequest("learning-plan", session.id, 5, 3600000)))
+      return NextResponse.json(
+        { error: "Up to 5 plans per hour" },
+        { status: 429 },
+      );
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: session.id },
+      include: {
+        profile: true,
+        assessments: {
+          where: { serverGraded: true },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
     });
-
-    if (groqGuidance) {
-      return NextResponse.json({
-        success: true,
-        isAiGenerated: true,
-        engine: "Groq LLaMA-3.3 70B Versatile",
-        guidance: groqGuidance,
-      });
-    }
-
-    // Fallback if Groq key is unset or unavailable
-    const fallbackGuidance = {
-      ...FALLBACK_GUIDANCE.default,
-      targetRole,
+    const guidance = parsed.data.template
+      ? templateGuidance(parsed.data.template)
+      : await generateGroqCareerGuidance({
+          targetRole: parsed.data.targetRole,
+          currentSkills: user.profile?.skills ?? [],
+          interests: user.profile?.interests ?? [],
+          education: user.profile?.education ?? "",
+          assessmentScore: user.assessments[0]?.score ?? null,
+        });
+    if (!guidance)
+      return NextResponse.json(
+        {
+          error:
+            "AI guidance is currently unavailable. Choose a starter template or try again later.",
+        },
+        { status: 503 },
+      );
+    const validated = groqCareerGuidanceSchema.parse(guidance);
+    const normalized = {
+      ...validated,
+      marketDemand: "No live labor-market data",
+      milestones: validated.milestones.map((milestone, index) => ({
+        ...milestone,
+        id: `m-${index + 1}`,
+      })),
     };
-
-    return NextResponse.json({
-      success: true,
-      isAiGenerated: false,
-      engine: "Deterministic Fallback Engine (Add GROQ_API_KEY to enable live AI)",
-      guidance: fallbackGuidance,
+    const plan = await prisma.learningPlan.create({
+      data: {
+        userId: user.id,
+        source: parsed.data.template ? "TEMPLATE" : "AI",
+        guidance: normalized,
+      },
     });
+    return NextResponse.json({ plan }, { status: 201 });
   } catch (error) {
-    console.error("POST /api/ai/career-guidance error:", error);
-    return NextResponse.json({ error: "Failed to generate career guidance" }, { status: 500 });
+    console.error("Career guidance failed", error);
+    return NextResponse.json(
+      { error: "Unable to save guidance" },
+      { status: 500 },
+    );
   }
 }

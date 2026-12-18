@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
     // Build Prisma where clause
     const whereClause: Record<string, unknown> = {
       status: "ACTIVE",
+      pricingType: "FREE",
     };
 
     if (category && category !== "All Categories") {
@@ -21,9 +22,7 @@ export async function GET(req: NextRequest) {
       };
     }
 
-    if (pricingType && (pricingType === "FREE" || pricingType === "PAID")) {
-      whereClause.pricingType = pricingType;
-    }
+    if (pricingType === "PAID") return NextResponse.json({ posts: [] });
 
     if (role === "STUDENT" || role === "MENTOR") {
       whereClause.user = {
@@ -43,32 +42,32 @@ export async function GET(req: NextRequest) {
     const posts = await prisma.post.findMany({
       where: whereClause,
       orderBy: { createdAt: "desc" },
+      take: 100,
       include: {
         user: {
           select: {
             id: true,
             name: true,
-            email: true,
             image: true,
             role: true,
             xp: true,
             profile: {
               select: {
                 headline: true,
-                mentorLevel: true,
-                mentorScore: true,
                 skills: true,
                 bio: true,
               },
             },
+            assessments: { where: { serverGraded: true, purpose: "MENTOR", isVerified: true }, take: 1, orderBy: { createdAt: "desc" }, select: { id: true } },
             reviewsRecv: {
+              where: { booking: { status: "COMPLETED", mentorConfirmedAt: { not: null }, studentConfirmedAt: { not: null } } },
               select: {
                 rating: true,
               },
             },
             _count: {
               select: {
-                recvBookings: true,
+                recvBookings: { where: { status: "COMPLETED", mentorConfirmedAt: { not: null }, studentConfirmedAt: { not: null } } },
               },
             },
           },
@@ -76,9 +75,12 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ posts });
+    return NextResponse.json({ posts: posts.map(post => ({ ...post, user: { ...post.user, profile: { ...post.user.profile, mentorLevel: post.user.assessments.length ? "Assessment passed" : null } } })) });
   } catch (error) {
     console.error("GET /api/posts error:", error);
-    return NextResponse.json({ error: "Failed to fetch posts" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to fetch posts" },
+      { status: 500 },
+    );
   }
 }

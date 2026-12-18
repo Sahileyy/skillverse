@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession, signJWT, AUTH_COOKIE_NAME } from "@/lib/auth";
+import { getSession, signJWT, AUTH_COOKIE_NAME, ownUserSelect } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { awardOnce } from "@/lib/points";
 import { profileUpdateSchema } from "@/lib/validations/profile";
 
 export async function GET() {
@@ -28,7 +29,10 @@ export async function GET() {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ user });
+    const passed = user && await prisma.skillAssessment.findFirst({ where: { userId: user.id, purpose: "MENTOR", serverGraded: true, isVerified: true }, orderBy: { createdAt: "desc" }, select: { score: true } });
+    const safeUser = user ? { ...user, profile: user.profile ? { ...user.profile, mentorLevel: passed ? "Assessment passed" : null, mentorScore: passed?.score ?? null } : null } : null;
+    const points = await prisma.pointEntry.findMany({ where: { userId: session.id }, orderBy: { createdAt: "desc" }, take: 30 });
+    return NextResponse.json({ user: safeUser, points }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("GET /api/profile error:", error);
     return NextResponse.json({ error: "Failed to fetch profile" }, { status: 500 });
@@ -65,88 +69,27 @@ export async function PUT(req: NextRequest) {
       linkedinUrl,
     } = parsed.data;
 
-    // Fetch existing user to check activity completion
-    const currentUser = await prisma.user.findUnique({
-      where: { id: session.id },
-      select: {
-        id: true,
-        role: true,
-        xp: true,
-        completedActivities: true,
-      },
+    const result = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${session.id} FOR NO KEY UPDATE`;
+      const current = await tx.user.findUniqueOrThrow({ where: { id: session.id }, include: { profile: true } });
+      const targetRole = current.role === "ADMIN" ? current.role : parsed.data.role || current.role;
+      const profileData = { education, bio, headline, skills, interests, careerGoal, githubUrl, linkedinUrl };
+      const user = await tx.user.update({ where: { id: session.id }, data: {
+        name: name.trim(), role: targetRole, ...(image !== undefined ? { image: image || null } : {}),
+        profile: { upsert: { create: profileData, update: profileData } },
+      }, include: { profile: true } });
+      const profile = user.profile;
+      const complete = Boolean(profile?.education?.trim() && profile.skills.length && profile.interests.length && (targetRole === "MENTOR" ? profile.bio?.trim() : profile.careerGoal?.trim()));
+      // Existing awards are recorded as legacy, rather than silently granting them again.
+      let xpToAdd = 0;
+      if (complete && !current.completedActivities.includes("profile_completed")) {
+        xpToAdd = await awardOnce(tx, session.id, "profile-completed", 20, "Required profile details completed once");
+        await tx.user.update({ where: { id: session.id }, data: { completedActivities: { push: "profile_completed" } } });
+      }
+      const updatedUser = await tx.user.findUniqueOrThrow({ where: { id: session.id }, select: ownUserSelect });
+      return { updatedUser, xpToAdd, targetRole };
     });
-
-    if (!currentUser) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
-    }
-
-    // Determine if profile setup qualifies for the +20 XP activity reward
-    const hasCoreInfo =
-      Boolean(name.trim()) &&
-      Boolean(education && education.trim().length > 0) &&
-      skills.length > 0 &&
-      interests.length > 0 &&
-      (currentUser.role === "MENTOR"
-        ? Boolean(bio && bio.trim().length > 0)
-        : Boolean(careerGoal && careerGoal.trim().length > 0));
-
-    let xpToAdd = 0;
-    const completedActivities = [...currentUser.completedActivities];
-    const ACTIVITY_KEY = "profile_completed";
-
-    if (hasCoreInfo && !completedActivities.includes(ACTIVITY_KEY)) {
-      xpToAdd = 20;
-      completedActivities.push(ACTIVITY_KEY);
-    }
-
-    const targetRole = parsed.data.role || currentUser.role;
-
-    // Transaction to update User and Profile atomically
-    const updatedUser = await prisma.user.update({
-      where: { id: session.id },
-      data: {
-        name: name.trim(),
-        role: targetRole,
-        image: image || null,
-        xp: { increment: xpToAdd },
-        completedActivities: { set: completedActivities },
-        profile: {
-          upsert: {
-            create: {
-              education: education || null,
-              bio: bio || null,
-              headline: headline || (targetRole === "MENTOR" ? "Mentor" : "Student"),
-              skills,
-              interests,
-              careerGoal: careerGoal || null,
-              githubUrl: githubUrl || null,
-              linkedinUrl: linkedinUrl || null,
-            },
-            update: {
-              education: education || null,
-              bio: bio || null,
-              headline: headline || undefined,
-              skills,
-              interests,
-              careerGoal: careerGoal || null,
-              githubUrl: githubUrl || null,
-              linkedinUrl: linkedinUrl || null,
-            },
-          },
-        },
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        image: true,
-        xp: true,
-        completedActivities: true,
-        profile: true,
-      },
-    });
-
+    const { updatedUser, xpToAdd, targetRole } = result;
     const response = NextResponse.json({
       success: true,
       user: updatedUser,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession, signJWT, AUTH_COOKIE_NAME } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { createPostSchema, updatePostStatusSchema } from "@/lib/validations/post";
+import { allowRequest } from "@/lib/rate-limit";
 import { getBadgeForXp } from "@/lib/badges";
 
 export async function GET() {
@@ -66,7 +67,6 @@ export async function POST(req: NextRequest) {
       title,
       description,
       pricingType,
-      priceAmount,
       availability,
     } = parsed.data;
 
@@ -89,59 +89,14 @@ export async function POST(req: NextRequest) {
 
     const isStudent = user.role === "STUDENT";
 
-    // Students only post peer-to-peer FREE ads (no monetary pricing allowed)
-    const effectivePricingType = isStudent ? "FREE" : pricingType;
-    const effectivePriceAmount = isStudent ? null : (pricingType === "PAID" ? (priceAmount ?? 0) : null);
-
-    // Calculate XP reward: Students earn +20 XP for every peer-to-peer skill ad
-    let xpAwarded = 0;
-    const updatedActivities = [...user.completedActivities];
-
-    if (isStudent) {
-      xpAwarded = 20;
-      updatedActivities.push(`student_peer_post_created:${Date.now()}`);
-    } else {
-      const ACTIVITY_KEY = "mentor_first_post_created";
-      const alreadyAwarded = user.completedActivities.includes(ACTIVITY_KEY);
-      if (!alreadyAwarded) {
-        xpAwarded = 15;
-        updatedActivities.push(ACTIVITY_KEY);
-      }
-    }
-
-    // Role is preserved: Students stay STUDENTS, Mentors stay MENTORS
+    if (user.role === "ADMIN") return NextResponse.json({ error: "Use a mentor or student account to publish" }, { status: 403 });
+    if (pricingType !== "FREE") return NextResponse.json({ error: "All sessions are free on this platform. Payments are not supported." }, { status: 400 });
+    if (!(await allowRequest("offering-publish", user.id, 5, 3600000))) return NextResponse.json({ error: "Up to 5 offerings per hour" }, { status: 429 });
     const targetRole = user.role;
-
-    const [post] = await prisma.$transaction([
-      prisma.post.create({
-        data: {
-          userId: session.id,
-          skillName: skillName.trim(),
-          category: category.trim(),
-          title: title.trim(),
-          description: description.trim(),
-          pricingType: effectivePricingType,
-          priceAmount: effectivePriceAmount,
-          availability: availability.trim(),
-          status: "ACTIVE",
-        },
-        include: {
-          bookings: true,
-        },
-      }),
-      prisma.user.update({
-        where: { id: session.id },
-        data: {
-          role: targetRole,
-          xp: { increment: xpAwarded },
-          completedActivities: { set: updatedActivities },
-        },
-      }),
-    ]);
-
-    const newTotalXp = user.xp + xpAwarded;
+    const post = await prisma.post.create({ data: { userId: user.id, skillName, category, title, description, pricingType: "FREE", priceAmount: null, availability }, include: { bookings: true } });
+    const xpAwarded = 0;
+    const newTotalXp = user.xp;
     const userBadge = getBadgeForXp(newTotalXp);
-
     const response = NextResponse.json({
       success: true,
       post,
@@ -150,8 +105,8 @@ export async function POST(req: NextRequest) {
       badge: userBadge,
       isPeerAd: isStudent,
       message: isStudent
-        ? `Peer-to-peer ad published! You earned +${xpAwarded} XP towards your ${userBadge.name} badge.`
-        : (xpAwarded > 0 ? "Skill offering published! You earned +15 XP." : "Skill offering published successfully."),
+        ? "Free peer offering published. Add available time slots in your studio."
+        : "Free offering published. Add time slots in your studio.",
     });
 
     // Re-issue JWT cookie only if role actually changed
@@ -196,12 +151,12 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const { id, status } = parsed.data;
+    const { id, status, makeFree } = parsed.data;
 
     // Check ownership
     const existingPost = await prisma.post.findUnique({
       where: { id },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, pricingType: true, status: true },
     });
 
     if (!existingPost) {
@@ -212,13 +167,14 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden: You do not own this post" }, { status: 403 });
     }
 
-    const updatedPost = await prisma.post.update({
-      where: { id },
-      data: { status },
-      include: {
-        bookings: true,
-      },
+    if (existingPost.status === "REMOVED" && session.role !== "ADMIN") return NextResponse.json({ error: "Removed offerings cannot be reactivated. Contact an administrator." }, { status: 409 });
+    if (status === "ACTIVE" && existingPost.pricingType === "PAID" && !makeFree) return NextResponse.json({ error: "Change this legacy paid offering to free before activating it." }, { status: 409 });
+    const updated = await prisma.post.updateMany({
+      where: { id, ...(session.role === "ADMIN" ? {} : { status: { not: "REMOVED" } }) },
+      data: { status, ...(makeFree ? { pricingType: "FREE", priceAmount: null } : {}) },
     });
+    if (!updated.count) return NextResponse.json({ error: "Removed offerings cannot be reactivated" }, { status: 409 });
+    const updatedPost = await prisma.post.findUniqueOrThrow({ where: { id }, include: { bookings: true } });
 
     return NextResponse.json({
       success: true,
@@ -247,7 +203,7 @@ export async function DELETE(req: NextRequest) {
 
     const existingPost = await prisma.post.findUnique({
       where: { id },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, pricingType: true, status: true },
     });
 
     if (!existingPost) {

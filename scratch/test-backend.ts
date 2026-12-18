@@ -1,184 +1,150 @@
+// Real account/auth API checks. Run: node --env-file=.env --import tsx scratch/test-backend.ts
+import assert from "node:assert/strict";
+import { randomUUID, createHash } from "node:crypto";
 import prisma from "../lib/prisma";
-import { hashPassword, comparePassword, signJWT, verifyJWT } from "../lib/auth";
-import { registerSchema, loginSchema } from "../lib/validations/auth";
-
-async function testBackend() {
-  console.log("========================================");
-  console.log("🚀 STARTING BACKEND TESTS AGAINST NEON DB");
-  console.log("========================================\n");
-
-  // 1. Test Database Connectivity
-  console.log("1️⃣ Testing Database Connection...");
-  const userCount = await prisma.user.count();
-  console.log(`✅ Neon DB Connected successfully! Current user count: ${userCount}\n`);
-
-  // 2. Test Zod Schemas Validation
-  console.log("2️⃣ Testing Zod Validation...");
-  const validRegister = registerSchema.safeParse({
-    name: "Alex Mentor",
-    email: "alex.mentor@test.com",
-    password: "securepassword123",
-    role: "MENTOR",
-  });
-  if (!validRegister.success) throw new Error("Zod validation failed on valid input");
-
-  const invalidRegister = registerSchema.safeParse({
-    name: "A",
-    email: "not-an-email",
-    password: "123",
-    role: "INVALID_ROLE",
-  });
-  if (invalidRegister.success) throw new Error("Zod should have rejected invalid input");
-  console.log("✅ Zod Schemas validating inputs correctly!\n");
-
-  // 3. Test Password Hashing
-  console.log("3️⃣ Testing Password Hashing & Verification...");
-  const rawPass = "MySecretPass123!";
-  const hashed = await hashPassword(rawPass);
-  const isMatch = await comparePassword(rawPass, hashed);
-  const isWrongMatch = await comparePassword("WrongPass", hashed);
-  if (!isMatch || isWrongMatch) throw new Error("Password hashing verification failed");
-  console.log("✅ Password hashing (bcryptjs) working properly!\n");
-
-  // 4. Test JWT Signing and Verification
-  console.log("4️⃣ Testing JWT Signing & Verification...");
-  const mockPayload = {
-    id: "test-user-id",
-    email: "alex.mentor@test.com",
-    name: "Alex Mentor",
-    role: "MENTOR" as const,
-  };
-  const token = await signJWT(mockPayload);
-  const verified = await verifyJWT(token);
-  if (!verified || verified.email !== mockPayload.email || verified.role !== "MENTOR") {
-    throw new Error("JWT verification failed");
-  }
-  console.log("✅ JWT signing and verification (jose) working properly!\n");
-
-  // 5. Test Database User & Profile CRUD
-  console.log("5️⃣ Testing User & Profile CRUD in Neon DB...");
-  const testEmail = `mentor_${Date.now()}@skillverse.dev`;
-  const studentEmail = `student_${Date.now()}@skillverse.dev`;
-
-  // Create Mentor
-  const mentor = await prisma.user.create({
-    data: {
-      name: "Prof. Alan Turing",
-      email: testEmail,
-      passwordHash: hashed,
-      role: "MENTOR",
-      profile: {
-        create: {
-          headline: "Computer Science & Python Expert",
-          bio: "Passionate about algorithms and problem solving.",
-          timezone: "UTC",
-        },
-      },
+const origin = process.env.CHAT_TEST_ORIGIN || "http://localhost:3000";
+const email = `auth-${randomUUID()}@example.invalid`;
+const password = `Test-${randomUUID()}`;
+let userId = "";
+let cookie = "";
+const limitKeys: string[] = [];
+async function request(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  authenticated = true,
+) {
+  return fetch(origin + path, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      ...(authenticated && cookie ? { Cookie: cookie } : {}),
     },
-    include: { profile: true },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(45000),
   });
-  console.log(`✅ Created Mentor User: ${mentor.name} (${mentor.email}) with Profile ID: ${mentor.profile?.id}`);
-
-  // Create Student
-  const student = await prisma.user.create({
-    data: {
-      name: "Ada Lovelace",
-      email: studentEmail,
-      passwordHash: hashed,
-      role: "STUDENT",
-      profile: {
-        create: {
-          headline: "Aspiring Software Engineer",
-        },
-      },
-    },
-  });
-  console.log(`✅ Created Student User: ${student.name} (${student.email})`);
-
-  // 6. Test Mentor Post Creation
-  console.log("\n6️⃣ Testing Mentor Skill Post Creation...");
-  const post = await prisma.post.create({
-    data: {
-      userId: mentor.id,
-      skillName: "Python",
-      category: "Programming",
-      title: "Mastering Data Structures in Python",
-      description: "Comprehensive 1-on-1 tutoring on Trees, Graphs, and Dynamic Programming.",
-      pricingType: "FREE",
-      availability: "Weekends 10 AM - 2 PM",
-    },
-  });
-  console.log(`✅ Created Post: "${post.title}" for Skill: ${post.skillName} (ID: ${post.id})`);
-
-  // 7. Test Direct Skill Search Query
-  console.log("\n7️⃣ Testing Direct Skill Search (Filter by 'Python')...");
-  const searchResults = await prisma.post.findMany({
-    where: {
-      skillName: { contains: "Python", mode: "insensitive" },
-      status: "ACTIVE",
-    },
-    include: { user: { select: { name: true, role: true } } },
-  });
-  console.log(`✅ Found ${searchResults.length} active post(s) matching 'Python'`);
-
-  // 8. Test Session Booking Flow
-  console.log("\n8️⃣ Testing Session Booking Flow...");
-  const booking = await prisma.booking.create({
-    data: {
-      postId: post.id,
-      studentId: student.id,
-      mentorId: mentor.id,
-      status: "PENDING",
-      scheduledAt: new Date(Date.now() + 86400000), // tomorrow
-    },
-  });
-  console.log(`✅ Created Booking Request: Student (${student.name}) -> Mentor (${mentor.name}) Status: ${booking.status}`);
-
-  // Accept booking
-  const updatedBooking = await prisma.booking.update({
-    where: { id: booking.id },
-    data: { status: "ACCEPTED", meetingUrl: "https://meet.google.com/abc-defg-hij" },
-  });
-  console.log(`✅ Updated Booking: Status: ${updatedBooking.status}, Meeting: ${updatedBooking.meetingUrl}`);
-
-  // 9. Test Community Project & Join Request
-  console.log("\n9️⃣ Testing Community Project & Join Request Flow...");
-  const project = await prisma.projectPost.create({
-    data: {
-      userId: mentor.id,
-      title: "Open Source AI Study Group",
-      description: "Building a collaborative LLM tool for college students.",
-      skillsNeeded: ["React", "TypeScript", "Python"],
-      contactInfo: "discord: @alanturing",
-    },
-  });
-  const joinReq = await prisma.projectJoinRequest.create({
-    data: {
-      projectId: project.id,
-      studentId: student.id,
-      message: "I would love to contribute to the React frontend!",
-      status: "PENDING",
-    },
-  });
-  console.log(`✅ Created Project Post "${project.title}" and Join Request ID: ${joinReq.id}`);
-
-  // 10. Clean up test records
-  console.log("\n🧹 Cleaning up test records from database...");
-  await prisma.user.deleteMany({
-    where: { id: { in: [mentor.id, student.id] } },
-  });
-  console.log("✅ Cleanup complete!");
-
-  console.log("\n========================================");
-  console.log("🎉 ALL BACKEND CHECKS PASSED 100%!");
-  console.log("========================================");
 }
-
-testBackend()
-  .catch((err) => {
-    console.error("\n❌ Backend Test Failed:", err);
-    process.exit(1);
+async function main() {
+  assert.equal((await request("/api/admin/stats", "GET", undefined, false)).status, 401);
+  assert.equal((await request("/api/auth/register", "POST", {
+    name: "Unauthorized admin registration", email, password, role: "ADMIN",
+  }, false)).status, 400);
+  const invalid = await request(
+    "/api/auth/register",
+    "POST",
+    { name: "Test", email, password: "123456", role: "MENTOR" },
+    false,
+  );
+  assert.equal(invalid.status, 400);
+  const register = await request(
+    "/api/auth/register",
+    "POST",
+    { name: "Auth workflow fixture", email, password, role: "MENTOR" },
+    false,
+  );
+  assert.equal(register.status, 201);
+  const data = await register.json();
+  userId = data.user.id;
+  assert.equal(data.user.passwordHash, undefined);
+  cookie = register.headers.get("set-cookie")!.split(";")[0];
+  assert.match(register.headers.get("set-cookie")!, /HttpOnly/i);
+  assert.match(register.headers.get("set-cookie")!, /SameSite=lax/i);
+  const record = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  assert(record.passwordHash);
+  assert.notEqual(record.passwordHash, password);
+  assert.equal((await request("/api/auth/me")).status, 200);
+  assert.equal(
+    (
+      await request(
+        "/api/auth/register",
+        "POST",
+        { name: "Duplicate", email, password, role: "STUDENT" },
+        false,
+      )
+    ).status,
+    409,
+  );
+  assert.equal(
+    (
+      await request(
+        "/api/auth/login",
+        "POST",
+        { email, password: "Incorrect-test-password" },
+        false,
+      )
+    ).status,
+    401,
+  );
+  const login = await request(
+    "/api/auth/login",
+    "POST",
+    { email: email.toUpperCase(), password },
+    false,
+  );
+  assert.equal(login.status, 200);
+  cookie = login.headers.get("set-cookie")!.split(";")[0];
+  assert.equal((await login.json()).user.passwordHash, undefined);
+  if (process.env.RUN_AI_SMOKE === "1") {
+    const assessment = await request("/api/ai/assessment", "POST", {
+      skill: "React",
+      difficulty: "SIMPLE",
+      purpose: "SKILL",
+      practice: false,
+    });
+    assert.equal(assessment.status, 200);
+    const quiz = await assessment.json();
+    assert(["AI", "PRACTICE"].includes(quiz.source));
+    for (const question of quiz.quiz.questions)
+      assert.equal(question.correctAnswer, undefined);
+    console.log(`AI smoke: assessment source=${quiz.source}`);
+    const guidance = await request("/api/ai/career-guidance", "POST", {
+      targetRole: "Frontend developer",
+    });
+    assert([201, 503].includes(guidance.status));
+    console.log(`AI smoke: saved career guidance HTTP ${guidance.status}`);
+    const advice = await request("/api/ai/validate-skills", "POST", {
+      targetRole: "Frontend developer",
+      skills: ["React"],
+    });
+    assert([200, 503].includes(advice.status));
+    console.log(`AI smoke: profile suggestions HTTP ${advice.status}`);
+  }
+  assert.equal((await request("/api/admin/stats")).status, 403);
+  await prisma.user.update({ where: { id: userId }, data: { role: "ADMIN" } });
+  assert.equal((await request("/api/admin/stats")).status, 200);
+  await prisma.user.update({ where: { id: userId }, data: { role: "MENTOR" } });
+  assert.equal((await request("/api/admin/stats")).status, 403);
+  // An exhausted email bucket must block login before bcrypt, regardless of the password.
+  const key = `login-email:${Math.floor(Date.now() / 900000)}:${createHash("sha256").update(email).digest("hex")}`;
+  limitKeys.push(key);
+  await prisma.requestLimit.upsert({
+    where: { key },
+    create: { key, count: 10, expiresAt: new Date(Date.now() + 900000) },
+    update: { count: 10 },
+  });
+  assert.equal(
+    (await request("/api/auth/login", "POST", { email, password }, false))
+      .status,
+    429,
+  );
+  assert.equal((await request("/api/auth/logout", "POST")).status, 200);
+  const savedCookie = cookie;
+  cookie += "tampered";
+  assert.equal((await request("/api/bookings")).status, 401);
+  cookie = savedCookie;
+  await prisma.user.delete({ where: { id: userId } });
+  assert.equal((await request("/api/bookings")).status, 401);
+  console.log(
+    "PASS real registration/login, password hashing, private HTTP-only cookies, immediate role revocation, shared rate limits and deleted-account rejection",
+  );
+}
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
   })
   .finally(async () => {
+    await prisma.user.deleteMany({ where: { email } });
+    await prisma.requestLimit.deleteMany({ where: { key: { in: limitKeys } } });
     await prisma.$disconnect();
   });

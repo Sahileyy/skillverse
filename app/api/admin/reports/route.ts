@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
-import { ReportStatus, ReportTargetType } from "@prisma/client";
+import { z } from "zod";
+import { ReportStatus } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
   try {
@@ -14,13 +15,17 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get("status")?.trim() || "ALL";
 
     const whereClause: { status?: ReportStatus } = {};
-    if (status !== "ALL" && (status === "PENDING" || status === "RESOLVED" || status === "DISMISSED")) {
+    if (
+      status !== "ALL" &&
+      (status === "PENDING" || status === "RESOLVED" || status === "DISMISSED")
+    ) {
       whereClause.status = status as ReportStatus;
     }
 
     const reports = await prisma.report.findMany({
       where: whereClause,
       orderBy: { createdAt: "desc" },
+      take: 200,
       include: {
         reporter: {
           select: {
@@ -47,6 +52,9 @@ export async function GET(req: NextRequest) {
             status: true,
           },
         },
+        reportedMessage: {
+          select: { content: true, sender: { select: { name: true } } },
+        },
         reportedProject: {
           select: {
             id: true,
@@ -56,10 +64,13 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ reports });
+    return NextResponse.json(
+      { reports },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   } catch (error: unknown) {
     console.error("Admin Reports GET Error:", error);
-    const message = error instanceof Error ? error.message : "Internal error fetching reports";
+    const message = "Unable to complete the admin request";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
@@ -71,26 +82,45 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    const body = await req.json();
-    const { reportId, status, adminNotes } = body;
-
-    if (!reportId || !status) {
-      return NextResponse.json({ error: "reportId and status are required" }, { status: 400 });
-    }
-
-    if (status !== "PENDING" && status !== "RESOLVED" && status !== "DISMISSED") {
-      return NextResponse.json({ error: "Invalid status value" }, { status: 400 });
-    }
-
-    const updated = await prisma.report.update({
-      where: { id: reportId },
-      data: {
-        status: status as ReportStatus,
-        adminNotes: adminNotes !== undefined ? String(adminNotes) : undefined,
-      },
-      include: {
-        reporter: { select: { name: true } },
-      },
+    const parsed = z
+      .object({
+        reportId: z.string().min(1).max(100),
+        status: z.enum(["PENDING", "RESOLVED", "DISMISSED"]),
+        adminNotes: z.string().trim().max(2000).optional(),
+        hideTarget: z.boolean().optional(),
+      })
+      .strict()
+      .safeParse(await req.json());
+    if (!parsed.success)
+      return NextResponse.json(
+        { error: "Check the report decision" },
+        { status: 400 },
+      );
+    const { reportId, status, adminNotes, hideTarget } = parsed.data;
+    const target = await prisma.report.findUnique({ where: { id: reportId } });
+    if (!target)
+      return NextResponse.json({ error: "Report not found" }, { status: 404 });
+    if (hideTarget && !target.reportedPostId && !target.reportedProjectId)
+      return NextResponse.json(
+        { error: "This report has no public post to hide" },
+        { status: 400 },
+      );
+    const updated = await prisma.$transaction(async (tx) => {
+      if (hideTarget && target.reportedPostId)
+        await tx.post.update({
+          where: { id: target.reportedPostId },
+          data: { status: "REMOVED" },
+        });
+      if (hideTarget && target.reportedProjectId)
+        await tx.projectPost.update({
+          where: { id: target.reportedProjectId },
+          data: { status: "REMOVED" },
+        });
+      return tx.report.update({
+        where: { id: reportId },
+        data: { status, adminNotes },
+        include: { reporter: { select: { name: true } } },
+      });
     });
 
     return NextResponse.json({
@@ -99,46 +129,7 @@ export async function PATCH(req: NextRequest) {
     });
   } catch (error: unknown) {
     console.error("Admin Reports PATCH Error:", error);
-    const message = error instanceof Error ? error.message : "Internal error updating report";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
-
-// Convenient helper for creating sample report if queue is empty
-export async function POST(req: NextRequest) {
-  try {
-    const auth = await requireAuth(["ADMIN"]);
-    if (auth.error || !auth.session) {
-      return NextResponse.json({ error: auth.error || "Unauthorized" }, { status: auth.status });
-    }
-
-    const body = await req.json();
-    const { targetType, reportedUserId, reportedPostId, reason } = body;
-
-    if (!reason || !targetType) {
-      return NextResponse.json({ error: "reason and targetType are required" }, { status: 400 });
-    }
-
-    const reporterId = auth.session.id;
-
-    const newReport = await prisma.report.create({
-      data: {
-        reporterId,
-        targetType: targetType as ReportTargetType,
-        reportedUserId,
-        reportedPostId,
-        reason,
-        status: "PENDING",
-      },
-    });
-
-    return NextResponse.json({
-      message: "Report created successfully",
-      report: newReport,
-    });
-  } catch (error: unknown) {
-    console.error("Admin Reports POST Error:", error);
-    const message = error instanceof Error ? error.message : "Internal error creating report";
+    const message = "Unable to complete the admin request";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

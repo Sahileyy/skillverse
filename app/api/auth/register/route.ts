@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { allowRequest, requestAddress } from "@/lib/rate-limit";
 import { registerSchema } from "@/lib/validations/auth";
 import { hashPassword, signJWT, AUTH_COOKIE_NAME } from "@/lib/auth";
 
@@ -7,8 +8,11 @@ export async function POST(req: NextRequest) {
   try {
     if (!process.env.DATABASE_URL) {
       return NextResponse.json(
-        { error: "DATABASE_URL is not configured in Vercel Environment Variables. Please add DATABASE_URL in Vercel Project Settings." },
-        { status: 500 }
+        {
+          error:
+            "DATABASE_URL is not configured in Vercel Environment Variables. Please add DATABASE_URL in Vercel Project Settings.",
+        },
+        { status: 500 },
       );
     }
 
@@ -18,12 +22,21 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid input" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     const { name, email, password, role } = parsed.data;
     const normalizedEmail = email.toLowerCase().trim();
+
+    if (
+      !(await allowRequest("register-ip", requestAddress(req), 10, 3600000)) ||
+      !(await allowRequest("register-global", "registration", 100, 3600000))
+    )
+      return NextResponse.json(
+        { error: "Too many registrations. Try again later." },
+        { status: 429 },
+      );
 
     // Check if user already exists
     const existingUser = await prisma.user.findUnique({
@@ -33,7 +46,7 @@ export async function POST(req: NextRequest) {
     if (existingUser) {
       return NextResponse.json(
         { error: "An account with this email already exists" },
-        { status: 409 }
+        { status: 409 },
       );
     }
 
@@ -70,7 +83,7 @@ export async function POST(req: NextRequest) {
 
     const response = NextResponse.json(
       { message: "Registration successful", user },
-      { status: 201 }
+      { status: 201 },
     );
 
     // Set HTTP-only secure cookie
@@ -85,10 +98,7 @@ export async function POST(req: NextRequest) {
     return response;
   } catch (error: unknown) {
     console.error("Register Error:", error);
-    const errorMessage = error instanceof Error ? error.message : "Something went wrong during registration";
-    return NextResponse.json(
-      { error: errorMessage },
-      { status: 500 }
-    );
+    const errorMessage = "Unable to create the account. Please try again.";
+    return NextResponse.json({ error: errorMessage }, { status: 500 });
   }
 }

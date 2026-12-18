@@ -125,7 +125,7 @@ export default function LoginModal({ onClose }: LoginModalProps) {
                     onClose();
                     router.push("/admin");
                   }}
-                  className="w-full rounded-xl bg-purple-600 hover:bg-purple-700 py-3 text-xs font-bold text-white transition cursor-pointer"
+                  className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 py-3 text-xs font-bold text-white transition cursor-pointer"
                 >
                   Go to Admin Command Center →
                 </button>
@@ -238,11 +238,13 @@ export default function LoginModal({ onClose }: LoginModalProps) {
               <input
                 autoComplete={mode === "signin" ? "current-password" : "new-password"}
                 className="ml-2 h-full min-w-0 flex-1 border-0 bg-transparent text-sm outline-none placeholder:text-gray-400"
+                minLength={mode === "signup" ? 10 : 1}
+                maxLength={72}
                 id="login-password"
                 name="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === "signup" ? "At least 6 characters" : "Enter your password"}
+                placeholder={mode === "signup" ? "At least 10 characters" : "Enter your password"}
                 required
                 type={isPasswordVisible ? "text" : "password"}
               />

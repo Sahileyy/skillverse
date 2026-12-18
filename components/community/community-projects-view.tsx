@@ -1,744 +1,843 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useLoginModal } from "@/components/auth/login-modal-provider";
 import { useAuth } from "@/components/auth/auth-context";
-import { X, Check } from "@/components/ui/icons";
+import { X, ArrowRight, Users, Search } from "@/components/ui/icons";
+import { ReportButton } from "@/components/ui/report-button";
+import { Spotlight } from "@/components/ui/spotlight";
+import { AnimatedBackground, AnimatedBackgroundItem } from "@/components/ui/animated-background";
+import type {
+  CommunityProject,
+  ProjectPerson,
+  ProjectRequest,
+} from "@/lib/validations/project";
 
-export type CommunityProject = {
-  id: string;
-  title: string;
-  category: "Open Source" | "AI & Data" | "Web & Mobile" | "Design Systems" | "Research";
-  status: "RECRUITING" | "IN_PROGRESS" | "COMPLETED";
-  description: string;
-  fullDetails: string;
-  skillsNeeded: string[];
-  teamHead: {
-    id: string;
-    name: string;
-    avatar: string;
-    role: string;
-  };
-  currentMembers: {
-    name: string;
-    role: string;
-    avatar: string;
-  }[];
-  totalSlots: number;
-  contactInfo: string;
-  githubRepo?: string;
-  postedDate: string;
-};
+const field =
+  "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
+const button =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-3 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-wait disabled:opacity-50";
 
-export const INITIAL_PROJECTS_DATA: CommunityProject[] = [
-  {
-    id: "proj-mobile-app",
-    title: "SkillVerse Mobile App (React Native & Expo)",
-    category: "Web & Mobile",
-    status: "RECRUITING",
-    description: "Building an open-source cross-platform mobile app for real-time peer session reminders, meeting link launch, and 1-on-1 text chat.",
-    fullDetails: "We are developing the companion mobile app for SkillVerse. The stack is React Native, Expo SDK 52, TypeScript, and NativeWind (Tailwind). We need 2 more frontend developers comfortable with navigation stacks and responsive mobile layouts.",
-    skillsNeeded: ["React Native", "Expo", "TypeScript", "Tailwind CSS", "Mobile Navigation"],
-    teamHead: {
-      id: "head-rohan",
-      name: "Rohan Kumar",
-      avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
-      role: "Lead Mobile Architect",
-    },
-    currentMembers: [
-      {
-        name: "Rohan Kumar",
-        role: "Team Head",
-        avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
-      },
-      {
-        name: "Sneha Nair",
-        role: "Frontend Dev",
-        avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80",
-      },
-      {
-        name: "Devon Vance",
-        role: "Mobile Mentor",
-        avatar: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=200&q=80",
-      },
-    ],
-    totalSlots: 5,
-    contactInfo: "discord: @rohank_dev",
-    githubRepo: "github.com/skillverse/mobile-app",
-    postedDate: "2 days ago",
-  },
-  {
-    id: "proj-rag-ai",
-    title: "AI Knowledge Base & Semantic Search Engine",
-    category: "AI & Data",
-    status: "RECRUITING",
-    description: "Collaborative research project creating an interactive semantic document search and question-answering tool for college curricula.",
-    fullDetails: "Using FastAPI, LangChain, ChromaDB vector database, and Ollama/OpenAI embeddings to build a high-accuracy document retriever with source citation highlights. Looking for Python developers to build chunking pipelines and API endpoints.",
-    skillsNeeded: ["Python", "FastAPI", "LangChain", "Vector DB", "Embeddings"],
-    teamHead: {
-      id: "head-ananya",
-      name: "Ananya Roy",
-      avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
-      role: "AI Research Lead",
-    },
-    currentMembers: [
-      {
-        name: "Ananya Roy",
-        role: "Team Head",
-        avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
-      },
-      {
-        name: "Varun George",
-        role: "Data Engineer",
-        avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
-      },
-    ],
-    totalSlots: 4,
-    contactInfo: "email: ananya.roy@research.dev",
-    githubRepo: "github.com/skillverse/rag-engine",
-    postedDate: "3 days ago",
-  },
-  {
-    id: "proj-design-system",
-    title: "Clean Design System & Token UI Kit",
-    category: "Design Systems",
-    status: "RECRUITING",
-    description: "Crafting a scalable, accessible component library and token architecture for student developer side projects.",
-    fullDetails: "We are designing and documenting an accessible design system in Figma and Storybook. Focusing on WCAG 2.1 AA compliance, theme switching (dark/light mode), and reusable React compound components.",
-    skillsNeeded: ["Figma", "Design Tokens", "Accessibility", "Storybook", "React"],
-    teamHead: {
-      id: "head-sarah",
-      name: "Sarah Jenkins",
-      avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=200&q=80",
-      role: "Design Lead",
-    },
-    currentMembers: [
-      {
-        name: "Sarah Jenkins",
-        role: "Team Head",
-        avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=200&q=80",
-      },
-    ],
-    totalSlots: 3,
-    contactInfo: "figma: @sarah_ui",
-    postedDate: "5 days ago",
-  },
-  {
-    id: "proj-algos-visualizer",
-    title: "Interactive Algorithm & Data Structure Visualizer",
-    category: "Open Source",
-    status: "RECRUITING",
-    description: "Building an educational web tool that visualizes Graph traversals (Dijkstra, BFS/DFS) and Dynamic Programming state transitions in step-by-step 3D animations.",
-    fullDetails: "Built with Next.js, Canvas/Three.js, and Tailwind CSS. The aim is to help students visually grasp algorithmic recurrence relations. Need 2 developers passionate about DSA and interactive web animations.",
-    skillsNeeded: ["TypeScript", "Canvas / Three.js", "Algorithms", "DSA", "React"],
-    teamHead: {
-      id: "head-karthik",
-      name: "Karthik Rajan",
-      avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80",
-      role: "Algorithm Contributor",
-    },
-    currentMembers: [
-      {
-        name: "Karthik Rajan",
-        role: "Team Head",
-        avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80",
-      },
-      {
-        name: "Aditya Verma",
-        role: "Frontend Dev",
-        avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=200&q=80",
-      },
-    ],
-    totalSlots: 4,
-    contactInfo: "github: @karthik-algo",
-    githubRepo: "github.com/skillverse/algo-visualizer",
-    postedDate: "1 week ago",
-  },
-  {
-    id: "proj-distributed-kv",
-    title: "Lightweight Distributed Key-Value Store",
-    category: "Research",
-    status: "RECRUITING",
-    description: "Implementing the Raft consensus algorithm in Go with gRPC communication, persistent write-ahead logging (WAL), and snapshotting.",
-    fullDetails: "An educational systems project to implement consensus protocols from scratch. Perfect for students wanting to gain real systems programming and distributed systems experience.",
-    skillsNeeded: ["Go", "gRPC", "Distributed Systems", "Raft", "Concurrency"],
-    teamHead: {
-      id: "head-priya",
-      name: "Priya Sundaram",
-      avatar: "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=200&q=80",
-      role: "Backend Architect",
-    },
-    currentMembers: [
-      {
-        name: "Priya Sundaram",
-        role: "Team Head",
-        avatar: "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=200&q=80",
-      },
-      {
-        name: "Harish S.",
-        role: "Systems Dev",
-        avatar: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=200&q=80",
-      },
-    ],
-    totalSlots: 4,
-    contactInfo: "email: priya@systems.dev",
-    postedDate: "1 week ago",
-  },
-];
-
-const CATEGORIES = [
-  "All Projects",
-  "Open Source",
-  "AI & Data",
-  "Web & Mobile",
-  "Design Systems",
-  "Research",
-];
-
-export default function CommunityProjectsView() {
-  const openLoginModal = useLoginModal();
-  const { user } = useAuth();
-
-  const [projects, setProjects] = useState<CommunityProject[]>(INITIAL_PROJECTS_DATA);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("All Projects");
-  
-  // Modals state
-  const [selectedProjectForJoin, setSelectedProjectForJoin] = useState<CommunityProject | null>(null);
-  const [joinMessage, setJoinMessage] = useState("");
-  const [joinSkillSelected, setJoinSkillSelected] = useState("");
-  const [joinRequestSent, setJoinRequestSent] = useState(false);
-
-  // New project modal
-  const [isCreatingProject, setIsCreatingProject] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newCategory, setNewCategory] = useState<CommunityProject["category"]>("Web & Mobile");
-  const [newDescription, setNewDescription] = useState("");
-  const [newSkills, setNewSkills] = useState("");
-  const [newSlots, setNewSlots] = useState(4);
-  const [newContact, setNewContact] = useState("");
-
-  const filteredProjects = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    return projects.filter((proj) => {
-      const matchesSearch =
-        !q ||
-        proj.title.toLowerCase().includes(q) ||
-        proj.description.toLowerCase().includes(q) ||
-        proj.skillsNeeded.some((s) => s.toLowerCase().includes(q)) ||
-        proj.teamHead.name.toLowerCase().includes(q);
-
-      const matchesCat =
-        selectedCategory === "All Projects" || proj.category === selectedCategory;
-
-      return matchesSearch && matchesCat;
-    });
-  }, [projects, searchQuery, selectedCategory]);
-
-  const handleOpenJoinModal = (project: CommunityProject) => {
-    if (!user) {
-      openLoginModal();
-      return;
-    }
-    setSelectedProjectForJoin(project);
-    setJoinMessage("");
-    setJoinSkillSelected(project.skillsNeeded[0] || "");
-    setJoinRequestSent(false);
-  };
-
-  const handleSendJoinRequest = (e: React.FormEvent) => {
-    e.preventDefault();
-    setJoinRequestSent(true);
-  };
-
-  const handleCreateProjectSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) {
-      openLoginModal();
-      return;
-    }
-
-    const skillsArray = newSkills
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const createdProject: CommunityProject = {
-      id: `proj-${Date.now()}`,
-      title: newTitle.trim(),
-      category: newCategory,
-      status: "RECRUITING",
-      description: newDescription.trim(),
-      fullDetails: newDescription.trim(),
-      skillsNeeded: skillsArray.length > 0 ? skillsArray : ["React", "TypeScript"],
-      teamHead: {
-        id: user.id,
-        name: user.name,
-        avatar: user.image || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
-        role: user.role === "MENTOR" ? "Mentor Lead" : "Project Lead",
-      },
-      currentMembers: [
-        {
-          name: user.name,
-          role: "Team Head",
-          avatar: user.image || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
-        },
-      ],
-      totalSlots: Number(newSlots) || 4,
-      contactInfo: newContact.trim() || user.email,
-      postedDate: "Just now",
-    };
-
-    setProjects([createdProject, ...projects]);
-    setIsCreatingProject(false);
-    setNewTitle("");
-    setNewDescription("");
-    setNewSkills("");
-    setNewContact("");
-  };
-
+type ProjectPage = { projects: CommunityProject[]; nextCursor: string | null };
+async function api<T>(url: string, method = "GET", body?: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(40000),
+  });
+  const data = await response.json();
+  if (!response.ok)
+    throw new Error(data.error || "Something went wrong. Please try again.");
+  return data as T;
+}
+function Person({ person }: { person: ProjectPerson }) {
   return (
-    <div className="min-h-screen bg-slate-50/50 py-10 px-5 sm:px-8">
-      <div className="mx-auto max-w-7xl">
-        {/* Navigation Breadcrumb */}
-        <div className="mb-6 flex items-center gap-2 text-xs font-medium text-slate-500">
-          <Link href="/" className="hover:text-slate-900 transition-colors">
-            Home
-          </Link>
-          <span>/</span>
-          <span className="text-slate-900 font-semibold">Community Projects</span>
-        </div>
-
-        {/* Header Title & Post CTA */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-              Community Project Board
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Find active team projects, contribute your technical skills, and build portfolio-ready software with peers.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (!user) openLoginModal();
-              else setIsCreatingProject(true);
-            }}
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-600"
-          >
-            <span>+ Post a Project Idea</span>
-          </button>
-        </div>
-
-        {/* SEARCH & CATEGORY BAR (Teachfloor style) */}
-        <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center">
-            {/* Search Input */}
-            <div className="relative flex-1">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-              </div>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search projects by title, required skill, or team lead (e.g. React Native, Go, PyTorch)..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-3 pl-11 pr-10 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-100"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-slate-600"
-                >
-                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Category Pills */}
-          <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
-            <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Domain:
-            </span>
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all ${
-                  selectedCategory === cat
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* PROJECTS GRID */}
-        <div className="mt-8">
-          {filteredProjects.length > 0 ? (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {filteredProjects.map((project) => {
-                const filledSlots = project.currentMembers.length;
-                const progressPct = Math.min(100, Math.round((filledSlots / project.totalSlots) * 100));
-
-                return (
-                  <div
-                    key={project.id}
-                    className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-xs transition-all hover:border-slate-300 hover:shadow-xl hover:shadow-slate-100"
-                  >
-                    <div>
-                      {/* Top Badges */}
-                      <div className="flex items-center justify-between">
-                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-                          {project.category}
-                        </span>
-                        <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                          Recruiting
-                        </span>
-                      </div>
-
-                      {/* Project Title */}
-                      <h3 className="mt-4 text-lg font-bold text-slate-900 leading-snug">
-                        {project.title}
-                      </h3>
-
-                      {/* Description */}
-                      <p className="mt-2.5 text-xs leading-relaxed text-slate-600 line-clamp-3">
-                        {project.description}
-                      </p>
-
-                      {/* Team Head Bar */}
-                      <div className="mt-5 flex items-center justify-between rounded-2xl bg-slate-50 p-3">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={project.teamHead.avatar}
-                            alt={project.teamHead.name}
-                            className="size-9 rounded-full object-cover border border-white shadow-xs"
-                          />
-                          <div>
-                            <p className="text-xs font-bold text-slate-900">{project.teamHead.name}</p>
-                            <p className="text-[10px] font-medium text-slate-500">{project.teamHead.role}</p>
-                          </div>
-                        </div>
-                        <span className="text-[10px] font-bold text-slate-400">Team Head</span>
-                      </div>
-
-                      {/* Required Skills */}
-                      <div className="mt-4">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Required Tech Stack:
-                        </p>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {project.skillsNeeded.map((skill) => (
-                            <span
-                              key={skill}
-                              className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700"
-                            >
-                              {skill}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Team Slots Progress */}
-                      <div className="mt-5">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-slate-700">Team Slots</span>
-                          <span className="font-bold text-indigo-700">
-                            {filledSlots} / {project.totalSlots} Filled
-                          </span>
-                        </div>
-                        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div
-                            className="h-full rounded-full bg-indigo-600 transition-all"
-                            style={{ width: `${progressPct}%` }}
-                          />
-                        </div>
-
-                        {/* Member Avatars */}
-                        <div className="mt-3 flex items-center gap-1.5">
-                          {project.currentMembers.map((member, i) => (
-                            <img
-                              key={i}
-                              src={member.avatar}
-                              alt={member.name}
-                              title={`${member.name} (${member.role})`}
-                              className="size-6 rounded-full border-2 border-white object-cover shadow-xs"
-                            />
-                          ))}
-                          {project.totalSlots - filledSlots > 0 && (
-                            <span className="flex size-6 items-center justify-center rounded-full border border-dashed border-slate-300 text-[10px] font-bold text-slate-400">
-                              +{project.totalSlots - filledSlots}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Bottom CTA */}
-                    <div className="mt-6 border-t border-slate-100 pt-4">
-                      <div className="flex items-center justify-between text-[11px] text-slate-400">
-                        <span>Posted {project.postedDate}</span>
-                        {project.githubRepo && (
-                          <span className="font-mono text-slate-600">{project.githubRepo}</span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleOpenJoinModal(project)}
-                        className="mt-3 flex h-11 w-full items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-white transition hover:bg-indigo-600"
-                      >
-                        Request to Join Team →
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
-              <p className="text-base font-bold text-slate-900">No community projects found</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Try searching with different keywords or post your own project idea!
-              </p>
-            </div>
-          )}
-        </div>
+    <span className="flex min-w-0 items-center gap-2.5">
+      {person.image ? (
+        <Image
+          src={person.image}
+          alt=""
+          width={32}
+          height={32}
+          unoptimized
+          className="size-8 rounded-full object-cover"
+        />
+      ) : (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">
+          {person.name.slice(0, 2).toUpperCase()}
+        </span>
+      )}
+      <span className="truncate text-sm font-medium">{person.name}</span>
+    </span>
+  );
+}
+function Modal({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => {
+      dialog?.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onClose={(event) => {
+        if (!event.currentTarget.open) onClose();
+      }}
+      className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-slate-950/40"
+    >
+      <div className="mb-6 flex items-start justify-between gap-5">
+        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={onClose}
+          className="rounded-full p-2 text-slate-500 hover:bg-slate-100"
+        >
+          <X className="size-4" />
+        </button>
       </div>
-
-      {/* JOIN REQUEST MODAL (Requires Team Head Approval) */}
-      {selectedProjectForJoin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                  Team Collaboration Request
-                </span>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Join &quot;{selectedProjectForJoin.title}&quot;
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedProjectForJoin(null)}
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            {joinRequestSent ? (
-              <div className="py-8 text-center">
-                <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 font-bold text-lg">
-                  <Check className="size-6 text-emerald-700" />
-                </div>
-                <h3 className="mt-4 text-base font-bold text-slate-900">Join Request Submitted!</h3>
-                <p className="mx-auto mt-2 max-w-sm text-xs text-slate-600 leading-relaxed">
-                  Your request has been forwarded to <strong className="text-slate-800">{selectedProjectForJoin.teamHead.name}</strong> (Team Head) for review. You will receive an in-app notification once approved.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setSelectedProjectForJoin(null)}
-                  className="mt-6 rounded-xl bg-slate-900 px-6 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800"
-                >
-                  Done
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSendJoinRequest} className="mt-5 space-y-4">
-                {/* Note about Team Head Approval */}
-                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
-                  <span className="font-bold">Notice:</span> Joining requires approval from Team Head{" "}
-                  <strong>{selectedProjectForJoin.teamHead.name}</strong>.
-                </div>
-
-                {/* Primary Skill to Contribute */}
-                <div>
-                  <label className="text-xs font-bold text-slate-700">
-                    Which skill do you want to contribute?
-                  </label>
-                  <select
-                    value={joinSkillSelected}
-                    onChange={(e) => setJoinSkillSelected(e.target.value)}
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
-                    required
-                  >
-                    {selectedProjectForJoin.skillsNeeded.map((skill) => (
-                      <option key={skill} value={skill}>
-                        {skill}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Message to Team Head */}
-                <div>
-                  <label className="text-xs font-bold text-slate-700">
-                    Brief intro / message for the Team Head
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={joinMessage}
-                    onChange={(e) => setJoinMessage(e.target.value)}
-                    placeholder="Tell the Team Head why you'd like to collaborate, your availability, or share a link to your GitHub / portfolio..."
-                    required
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedProjectForJoin(null)}
-                    className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-slate-900 px-6 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-600"
-                  >
-                    Submit Join Request →
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
+      {children}
+    </dialog>
+  );
+}
+function ProjectForm({
+  onSaved,
+  onClose,
+  project,
+}: {
+  onSaved: () => void;
+  onClose: () => void;
+  project?: CommunityProject;
+}) {
+  const id = useRef<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    id.current ??= crypto.randomUUID();
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/projects", project ? "PATCH" : "POST", {
+        id: project?.id ?? id.current,
+        title: form.get("title"),
+        description: form.get("description"),
+        skillsNeeded: String(form.get("skills"))
+          .split(",")
+          .map((skill) => skill.trim())
+          .filter(Boolean),
+        contactInfo: form.get("contactInfo"),
+      });
+      onSaved();
+      onClose();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Unable to create project.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      onSubmit={submit}
+      onChange={() => {
+        id.current = null;
+      }}
+      className="space-y-5"
+    >
+      <p className="text-sm leading-6 text-slate-500">
+        Share a clear idea and the skills you need. Your name will appear as the
+        project owner.
+      </p>
+      <label className="block text-xs font-semibold text-slate-600">
+        Project title
+        <input
+          name="title"
+          defaultValue={project?.title}
+          required
+          minLength={5}
+          maxLength={120}
+          disabled={busy}
+          className={`${field} mt-2`}
+          placeholder="What are you building?"
+        />
+      </label>
+      <label className="block text-xs font-semibold text-slate-600">
+        The idea & what help you need
+        <textarea
+          name="description"
+          defaultValue={project?.description}
+          required
+          minLength={30}
+          maxLength={4000}
+          rows={5}
+          disabled={busy}
+          className={`${field} mt-2 resize-y`}
+          placeholder="Describe the goal, current stage, and what collaborators can contribute."
+        />
+      </label>
+      <label className="block text-xs font-semibold text-slate-600">
+        Skills, separated by commas
+        <input
+          name="skills"
+          defaultValue={project?.skillsNeeded.join(", ")}
+          required
+          maxLength={490}
+          disabled={busy}
+          className={`${field} mt-2`}
+          placeholder="TypeScript, React, UI design"
+        />
+        <span className="mt-1 block font-normal text-slate-400">
+          1–12 skills, up to 40 characters each.
+        </span>
+      </label>
+      <label className="block text-xs font-semibold text-slate-600">
+        Team contact details <span className="font-normal">(optional)</span>
+        <input
+          name="contactInfo"
+          defaultValue={project?.contactInfo || ""}
+          maxLength={300}
+          disabled={busy}
+          className={`${field} mt-2`}
+          placeholder="A team channel or preferred way to connect"
+        />
+        <span className="mt-1 block font-normal text-slate-400">
+          Only you and students you accept can see this. You can also use
+          private chat.
+        </span>
+      </label>
+      {error && (
+        <p role="alert" className="text-sm text-rose-600">
+          {error}
+        </p>
+      )}
+      <button disabled={busy} className={`${button} w-full`}>
+        {busy ? "Saving…" : project ? "Save project" : "Publish project"}
+        <ArrowRight className="size-4" />
+      </button>
+    </form>
+  );
+}
+function ProjectDetails({
+  project,
+  onClose,
+  onSaved,
+}: {
+  project: CommunityProject;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { user } = useAuth();
+  const login = useLoginModal();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [submittedStatus, setSubmittedStatus] =
+    useState<ProjectRequest["status"]>();
+  const status = project.myRequest?.status ?? submittedStatus;
+  const owns = user?.id === project.user.id;
+  const [editing, setEditing] = useState(false);
+  async function setStatus(status: CommunityProject["status"]) {
+    setBusy(true); setError("");
+    try { await api("/api/projects", "PATCH", { id: project.id, status }); onSaved(); onClose(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to update project"); } finally { setBusy(false); }
+  }
+  async function join(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const data = await api<{ request: { status: ProjectRequest["status"] } }>(
+        `/api/projects/${project.id}/requests`,
+        "POST",
+        { message: new FormData(event.currentTarget).get("message") },
+      );
+      setSubmittedStatus(data.request.status);
+      onSaved();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Unable to send request.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={project.title} onClose={onClose}>
+      <Person person={project.user} />
+      <p className="my-5 whitespace-pre-wrap text-sm leading-7 text-slate-600">
+        {project.description}
+      </p>
+      <div className="mb-6 flex flex-wrap gap-2">
+        {project.skillsNeeded.map((skill) => (
+          <span
+            key={skill}
+            className="rounded-md bg-slate-100 px-2.5 py-1 text-xs text-slate-600"
+          >
+            {skill}
+          </span>
+        ))}
+      </div>
+      {project.contactInfo && (
+        <div className="mb-5 rounded-xl bg-blue-50 p-4">
+          <p className="text-xs font-semibold text-blue-800">Team contact</p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-sm text-blue-900">
+            {project.contactInfo}
+          </p>
         </div>
       )}
-
-      {/* POST NEW PROJECT MODAL */}
-      {isCreatingProject && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Post a Collaboration Project</h2>
-                <p className="text-xs text-slate-500">
-                  Invite student peers and mentors to build software together.
-                </p>
+      {owns ? (
+        <div className="space-y-4"><p className="text-sm text-slate-500">Recruitment: {project.status.toLowerCase()}. Manage requests from your project card.</p><div className="flex flex-wrap gap-3"><button type="button" disabled={busy} className={button} onClick={() => setEditing(value => !value)}>{editing ? "Close editor" : "Edit details"}</button><button type="button" disabled={busy} className="text-xs font-medium text-indigo-700" onClick={() => void setStatus(project.status === "OPEN" ? "CLOSED" : "OPEN")}>{project.status === "OPEN" ? "Close recruitment" : "Reopen recruitment"}</button></div>{error && <p role="alert" className="text-sm text-rose-600">{error}</p>}{editing && <ProjectForm project={project} onSaved={onSaved} onClose={onClose} />}</div>
+      ) : status ? (
+        <div className="space-y-3 border-t border-slate-100 pt-5">
+          <p role="status" className="text-sm font-medium">
+            {status === "PENDING"
+              ? "Request sent. Waiting for the project owner to review it."
+              : status === "ACCEPTED"
+                ? "You're a member of this project."
+                : "The project owner declined your request."}
+          </p>
+          <Link
+            href={`/messages?user=${project.user.id}`}
+            onClick={onClose}
+            className="inline-flex items-center gap-2 text-sm font-medium text-indigo-700"
+          >
+            Open private chat
+            <ArrowRight className="size-4" />
+          </Link>
+        </div>
+      ) : project.status !== "OPEN" ? <p className="text-sm text-slate-500">This project is closed to new requests.</p> : !user ? (
+        <button
+          onClick={() => {
+            onClose();
+            login();
+          }}
+          className={button}
+        >
+          Sign in to request to join
+        </button>
+      ) : user.role === "ADMIN" ? (
+        <p className="text-sm text-slate-500">
+          Use a learning account to join projects.
+        </p>
+      ) : (
+        <form
+          onSubmit={join}
+          className="space-y-4 border-t border-slate-100 pt-5"
+        >
+          <label className="block text-xs font-semibold text-slate-600">
+            How would you contribute?
+            <textarea
+              name="message"
+              required
+              minLength={10}
+              maxLength={1500}
+              disabled={busy}
+              rows={4}
+              className={`${field} mt-2`}
+              placeholder="Introduce yourself and share relevant skills or work."
+            />
+          </label>
+          <p className="text-xs leading-5 text-slate-400">
+            Your introduction is private to the owner. You become a member only
+            after approval; the board shows an accepted member count.
+          </p>
+          {error && (
+            <p role="alert" className="text-sm text-rose-600">
+              {error}
+            </p>
+          )}
+          <button disabled={busy} className={`${button} w-full`}>
+            {busy ? "Sending…" : "Send join request"}
+            <ArrowRight className="size-4" />
+          </button>
+        </form>
+      )}
+    </Modal>
+  );
+}
+function RequestInbox({
+  project,
+  onClose,
+  onSaved,
+}: {
+  project: CommunityProject;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [requests, setRequests] = useState<ProjectRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const refresh = useCallback(async () => {
+    try {
+      const data = await api<{ requests: ProjectRequest[] }>(
+        `/api/projects/${project.id}/requests`,
+      );
+      setRequests(data.requests);
+      setError("");
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Unable to load requests.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [project.id]);
+  useEffect(() => {
+    const initial = setTimeout(() => void refresh(), 0);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 10000);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
+  }, [refresh]);
+  async function decide(requestId: string, status: "ACCEPTED" | "REJECTED") {
+    setBusy(requestId);
+    setError("");
+    try {
+      await api(`/api/projects/${project.id}/requests`, "PATCH", {
+        requestId,
+        status,
+      });
+      await refresh();
+      onSaved();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Unable to save decision.",
+      );
+      void refresh();
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <Modal title="Project requests" onClose={onClose}>
+      <p className="mb-5 text-sm text-slate-500">{project.title}</p>
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-rose-600">
+          {error}
+          <button onClick={() => void refresh()} className="ml-2 underline">
+            Retry
+          </button>
+        </p>
+      )}
+      {loading ? (
+        <p className="py-8 text-sm text-slate-500">Loading requests…</p>
+      ) : requests.length === 0 ? (
+        <p className="border-y border-slate-100 py-10 text-center text-sm text-slate-500">
+          No students have requested to join yet.
+        </p>
+      ) : (
+        <div className="divide-y divide-slate-100">
+          {requests.map((request) => (
+            <article key={request.id} className="py-5">
+              <div className="flex items-center justify-between gap-3">
+                <Person person={request.student} />
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  {request.status}
+                </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsCreatingProject(false)}
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="size-4" />
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
+                {request.message}
+              </p>
+              <div className="mt-4 flex items-center gap-3">
+                {request.status === "PENDING" && (
+                  <>
+                    <button
+                      disabled={busy !== null}
+                      onClick={() => void decide(request.id, "ACCEPTED")}
+                      className={`${button} py-2 text-xs`}
+                    >
+                      {busy === request.id ? "Saving…" : "Accept"}
+                    </button>
+                    <button
+                      disabled={busy !== null}
+                      onClick={() => void decide(request.id, "REJECTED")}
+                      className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium disabled:opacity-50"
+                    >
+                      Decline
+                    </button>
+                  </>
+                )}
+                <Link
+                  onClick={onClose}
+                  href={`/messages?user=${request.student.id}`}
+                  className="ml-auto text-xs font-medium text-indigo-700"
+                >
+                  Private chat ↗
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+export default function CommunityProjectsView() {
+  const { user, isLoading: authLoading } = useAuth();
+  const login = useLoginModal();
+  const [view, setView] = useState("all");
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState<ProjectPage>({
+    projects: [],
+    nextCursor: null,
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [selected, setSelected] = useState<{
+    project: CommunityProject;
+    identity: string;
+  } | null>(null);
+  const [managing, setManaging] = useState<CommunityProject | null>(null);
+  const generation = useRef(0);
+  const identity = user?.id || "guest";
+  const [loadedIdentity, setLoadedIdentity] = useState("");
+  const effectiveView = user ? view : "all";
+  const load = useCallback(
+    async (cursor?: string, quiet = false) => {
+      const current = ++generation.current;
+      if (!quiet) setLoading(true);
+      setError("");
+      try {
+        const params = new URLSearchParams({ view: effectiveView, q: search });
+        if (cursor) params.set("cursor", cursor);
+        const next = await api<ProjectPage>(`/api/projects?${params}`);
+        if (generation.current !== current) return;
+        setPage((previous) => ({
+          ...next,
+          projects: cursor
+            ? [
+                ...previous.projects,
+                ...next.projects.filter(
+                  (project) =>
+                    !previous.projects.some(
+                      (existing) => existing.id === project.id,
+                    ),
+                ),
+              ]
+            : next.projects,
+        }));
+        setLoadedIdentity(identity);
+      } catch (cause) {
+        if (generation.current === current)
+          setError(
+            cause instanceof Error ? cause.message : "Unable to load projects.",
+          );
+      } finally {
+        if (generation.current === current) setLoading(false);
+      }
+    },
+    [effectiveView, search, identity],
+  );
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const invalidate = useCallback(() => {
+    generation.current++;
+  }, []);
+  useEffect(() => {
+    const initial = setTimeout(() => {
+      if (!authLoading) void load();
+    }, 0);
+    return () => {
+      clearTimeout(initial);
+      invalidate();
+    };
+  }, [load, authLoading, invalidate]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (
+        document.visibilityState === "visible" &&
+        !page.nextCursor &&
+        page.projects.length <= 20
+      )
+        void load(undefined, true);
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [load, page.nextCursor, page.projects.length]);
+  const projects = loadedIdentity === identity ? page.projects : [];
+  const selectedCurrent =
+    selected?.identity === identity
+      ? projects.find((project) => project.id === selected.project.id) ||
+        selected.project
+      : null;
+  return (
+    <div className="workspace-view community-view">
+      <div className="page-heading">
+        <div>
+          <p className="page-eyebrow">BUILD WITH OTHERS</p>
+          <h1>
+            Good ideas deserve
+            <br className="hidden sm:block" /> good teammates.
+          </h1>
+          <p className="page-description">
+            Find a project worth your time. Bring your skills. Build something
+            together.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={authLoading || user?.role === "ADMIN"}
+          onClick={() => {
+            if (!user) login();
+            else setCreating(true);
+          }}
+          className={button}
+        >
+          Post a project<span className="ml-2 text-lg leading-none">+</span>
+        </button>
+      </div>
+      <div className="mt-10 grid gap-8 xl:grid-cols-[minmax(0,1fr)_240px]">
+        <section className="min-w-0">
+          <div className="mb-6 flex flex-col gap-5 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex gap-1 rounded-full border border-slate-100 bg-slate-50 p-1">
+              <AnimatedBackground>
+                {[
+                  ["all", "Explore"],
+                  ["mine", "My projects"],
+                  ["joined", "Joined"],
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    onClick={() => {
+                      if (value !== "all" && !user) {
+                        login();
+                        return;
+                      }
+                      setView(value);
+                    }}
+                    aria-pressed={effectiveView === value}
+                    className={`relative isolate rounded-full px-4 py-2 text-xs font-medium transition-colors ${effectiveView === value ? "text-indigo-700" : "text-slate-500 hover:text-slate-900"}`}
+                  >
+                    <AnimatedBackgroundItem active={effectiveView === value} className="border border-indigo-100 bg-white shadow-sm" />
+                    {label}
+                  </button>
+                ))}
+              </AnimatedBackground>
+            </div>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+              <Search aria-hidden="true" className="size-4 text-slate-400" />
+              <input
+                aria-label="Search project titles and descriptions"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                maxLength={100}
+                placeholder="Search projects"
+                className="min-w-0 bg-transparent text-sm outline-none"
+              />
+            </label>
+          </div>
+          {error && (
+            <div
+              role="alert"
+              className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+            >
+              {error}
+              <button onClick={() => void load()} className="ml-3 underline">
+                Retry
               </button>
             </div>
-
-            <form onSubmit={handleCreateProjectSubmit} className="mt-5 space-y-4">
-              <div>
-                <label className="text-xs font-bold text-slate-700">Project Title</label>
-                <input
-                  type="text"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. AI-Powered Resume Parser in Python"
-                  required
-                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+          )}
+          {(loading || authLoading) && projects.length === 0 ? (
+            <div className="grid gap-5 md:grid-cols-2">
+              {[0, 1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  aria-label="Loading project"
+                  className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white"
                 />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700">Category / Domain</label>
-                <select
-                  value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value as CommunityProject["category"])}
-                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
+              ))}
+            </div>
+          ) : projects.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-20 text-center">
+              <Users className="mx-auto size-8 text-slate-300" />
+              <h2 className="mt-5 text-lg font-semibold">
+                {search
+                  ? "No projects match your search"
+                  : effectiveView === "mine"
+                    ? "Your next project starts here"
+                    : effectiveView === "joined"
+                      ? "A team worth joining is out there"
+                      : "The board is ready for your first idea"}
+              </h2>
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
+                {search
+                  ? "Try a different title or clear the search."
+                  : effectiveView === "joined"
+                    ? "Explore projects and request to join. Accepted projects appear here."
+                    : "Publish a real project to invite students to collaborate."}
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-5 md:grid-cols-2">
+              {projects.map((project) => (
+                <article
+                  key={project.id}
+                  className="clay-card spotlight-card group flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-6 transition-colors hover:border-indigo-200"
                 >
-                  <option value="Web & Mobile">Web & Mobile</option>
-                  <option value="AI & Data">AI & Data</option>
-                  <option value="Open Source">Open Source</option>
-                  <option value="Design Systems">Design Systems</option>
-                  <option value="Research">Research</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700">Project Description & Goal</label>
-                <textarea
-                  rows={3}
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Explain what problem this project solves and what you plan to build..."
-                  required
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700">
-                  Required Skills (comma separated)
-                </label>
-                <input
-                  type="text"
-                  value={newSkills}
-                  onChange={(e) => setNewSkills(e.target.value)}
-                  placeholder="e.g. Python, FastAPI, Docker, React"
-                  required
-                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700">Total Team Slots</label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={10}
-                    value={newSlots}
-                    onChange={(e) => setNewSlots(Number(e.target.value))}
-                    required
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700">Contact / Discord</label>
-                  <input
-                    type="text"
-                    value={newContact}
-                    onChange={(e) => setNewContact(e.target.value)}
-                    placeholder="discord or email"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setIsCreatingProject(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-slate-900 px-6 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-600"
-                >
-                  Publish Project Board Post →
-                </button>
-              </div>
-            </form>
+                  <Spotlight />
+                  <div className="flex items-center justify-between gap-3 text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                    <span>Community project · {project.status.toLowerCase()}</span>
+                    <span>
+                      {new Date(project.createdAt).toLocaleDateString(
+                        undefined,
+                        { day: "numeric", month: "short" },
+                      )}
+                    </span>
+                  </div>
+                  <h2 className="mt-5 text-xl font-semibold leading-snug tracking-tight">
+                    <button
+                      onClick={() => setSelected({ project, identity })}
+                      className="text-left hover:text-indigo-700"
+                    >
+                      {project.title}
+                    </button>
+                  </h2>
+                  <p className="mt-3 line-clamp-3 break-words text-sm leading-6 text-slate-500">
+                    {project.description}
+                  </p>
+                  <div className="my-5 flex flex-wrap gap-1.5">
+                    {project.skillsNeeded.map((skill) => (
+                      <span
+                        key={skill}
+                        className="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-[11px] text-slate-600"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-5">
+                    <Person person={project.user} />
+                    <span className="shrink-0 text-xs text-slate-400">
+                      {project.memberCount}{" "}
+                      {project.memberCount === 1 ? "member" : "members"}
+                    </span>
+                  </div>
+                  <div className="mt-5">
+                    {user?.id === project.user.id ? (
+                      <button
+                        onClick={() => setManaging(project)}
+                        className="flex w-full items-center justify-between rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                      >
+                        Manage requests
+                        <span>{project.pendingCount || 0} pending</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setSelected({ project, identity })}
+                        className="flex w-full items-center justify-between border-t border-slate-100 pt-4 text-xs font-semibold text-slate-900 hover:text-indigo-700"
+                      >
+                        {project.myRequest?.status === "ACCEPTED"
+                          ? "View your team"
+                          : project.myRequest?.status === "PENDING"
+                            ? "Request pending"
+                            : project.myRequest?.status === "REJECTED"
+                              ? "Request declined"
+                              : "Explore project"}
+                        <ArrowRight className="size-4" />
+                      </button>
+                    )}
+                  </div>
+                  {user?.id !== project.user.id && <ReportButton targetType="PROJECT_POST" targetId={project.id} />}
+                </article>
+              ))}
+            </div>
+          )}
+          {page.nextCursor && (
+            <button
+              disabled={loading}
+              onClick={() => void load(page.nextCursor!)}
+              className="mx-auto mt-8 block rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-medium disabled:opacity-50"
+            >
+              {loading ? "Loading…" : "Load more projects"}
+            </button>
+          )}
+        </section>
+        <aside className="space-y-7">
+          <div className="clay-card rounded-2xl bg-indigo-50 p-6">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+              FROM IDEA TO TEAM
+            </p>
+            <h2 className="mt-4 text-xl font-semibold leading-snug tracking-tight">
+              Make something
+              <br />
+              you want to exist.
+            </h2>
+            <ol className="mt-7 space-y-5">
+              {[
+                ["01", "Find your fit", "Read the idea and the skills needed."],
+                [
+                  "02",
+                  "Start a conversation",
+                  "Tell the owner how you can contribute.",
+                ],
+                [
+                  "03",
+                  "Build together",
+                  "Join after approval. Keep in touch in private chat.",
+                ],
+              ].map(([n, title, detail]) => (
+                <li key={n} className="flex gap-3">
+                  <span className="pt-0.5 text-xs text-slate-400">{n}</span>
+                  <div>
+                    <p className="text-sm font-medium">{title}</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">
+                      {detail}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
-        </div>
+          <p className="px-2 text-xs leading-6 text-slate-400">
+            Projects are posted by community members. SkillVerse doesn&apos;t
+            verify repositories, supervise the work, or guarantee a
+            project&apos;s completion.
+          </p>
+        </aside>
+      </div>
+      {creating && user && (
+        <Modal
+          title="Start something together"
+          onClose={() => setCreating(false)}
+        >
+          <ProjectForm
+            onClose={() => setCreating(false)}
+            onSaved={() => {
+              setView("mine");
+              setQuery("");
+              void load();
+            }}
+          />
+        </Modal>
+      )}
+      {selectedCurrent && (
+        <ProjectDetails
+          key={`${selectedCurrent.id}:${identity}`}
+          project={selectedCurrent}
+          onClose={() => setSelected(null)}
+          onSaved={() => void load()}
+        />
+      )}
+      {managing && managing.user.id === user?.id && (
+        <RequestInbox
+          key={managing.id}
+          project={managing}
+          onClose={() => setManaging(null)}
+          onSaved={() => void load()}
+        />
       )}
     </div>
   );

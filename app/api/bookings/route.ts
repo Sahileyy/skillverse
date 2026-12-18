@@ -1,236 +1,312 @@
-import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
-import { getSession } from "@/lib/auth";
+import { after, NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { calculateXpDiscount, getBadgeForXp } from "@/lib/badges";
+import { notifyChatUsers } from "@/lib/chat-realtime";
+import { getOrCreateConversation } from "@/lib/chat";
+import { lockParticipants, rewardSession } from "@/lib/points";
+import {
+  BookingError,
+  bookingInclude,
+  bookingErrorResponse,
+  needsMentorReview,
+  presentBooking,
+  requireBookingUser,
+  saveBookingNotice,
+  conflictingBooking,
+} from "@/lib/bookings";
+import {
+  createBookingSchema,
+  respondBookingSchema,
+} from "@/lib/validations/booking";
 
-const createBookingSchema = z.object({
-  mentorId: z.string().min(1, "Mentor ID is required"),
-  postId: z.string().optional(),
-  sessionTitle: z.string().optional(),
-  scheduledAt: z.string().optional(),
-  slotTime: z.string().optional(),
-  pricingType: z.enum(["FREE", "PAID"]).default("FREE"),
-  rawPrice: z.union([z.number(), z.string()]).optional(),
-  redeemXp: z.boolean().default(false),
-});
-
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const session = await getSession();
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+    const user = await requireBookingUser();
+    const mentorId = request.nextUrl.searchParams.get("mentorId");
     const bookings = await prisma.booking.findMany({
       where: {
-        OR: [{ studentId: session.id }, { mentorId: session.id }],
+        OR: [{ studentId: user.id }, { mentorId: user.id }],
+        ...(mentorId ? { mentorId } : {}),
       },
-      include: {
-        post: {
-          select: {
-            id: true,
-            title: true,
-            skillName: true,
-            pricingType: true,
-            priceAmount: true,
-          },
-        },
-        mentor: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            profile: {
-              select: {
-                headline: true,
-                mentorLevel: true,
-              },
-            },
-          },
-        },
-        student: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            xp: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
+      include: bookingInclude,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 100,
     });
-
-    return NextResponse.json({ success: true, bookings });
+    return NextResponse.json(
+      { success: true, bookings: bookings.map(presentBooking) },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
-    console.error("GET /api/bookings error:", error);
-    return NextResponse.json({ error: "Failed to fetch bookings" }, { status: 500 });
+    return bookingErrorResponse(error);
   }
 }
-
-export async function POST(req: NextRequest) {
+export async function POST(request: Request) {
   try {
-    const session = await getSession();
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized. Please sign in to book a session." }, { status: 401 });
-    }
-
-    const body = await req.json();
-    const parsed = createBookingSchema.safeParse(body);
-
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid booking data" },
-        { status: 400 }
-      );
-    }
-
-    const {
-      mentorId,
-      postId: providedPostId,
-      sessionTitle,
-      scheduledAt,
-      slotTime,
-      pricingType,
-      rawPrice,
-      redeemXp,
-    } = parsed.data;
-
-    if (session.id === mentorId) {
-      return NextResponse.json(
-        { error: "You cannot book a mentorship session with yourself." },
-        { status: 400 }
-      );
-    }
-
-    // Verify student user record
-    const studentUser = await prisma.user.findUnique({
-      where: { id: session.id },
-      select: { id: true, name: true, email: true, xp: true },
-    });
-
-    if (!studentUser) {
-      return NextResponse.json({ error: "Student user not found" }, { status: 404 });
-    }
-
-    // Verify or ensure mentor user record exists
-    let mentorUser = await prisma.user.findUnique({
-      where: { id: mentorId },
-    });
-
-    if (!mentorUser) {
-      const cleanName = mentorId
-        .replace(/^mentor-/, "")
-        .split("-")
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(" ") || "Verified Mentor";
-
-      mentorUser = await prisma.user.upsert({
-        where: { id: mentorId },
-        update: {},
-        create: {
-          id: mentorId,
-          name: cleanName,
-          email: `${mentorId.toLowerCase().replace(/[^a-z0-9]/g, "")}@skillverse.dev`,
-          role: "MENTOR",
+    const user = await requireBookingUser();
+    if (user.role === "ADMIN")
+      throw new BookingError("Use a learning account to request sessions", 403);
+    const parsed = createBookingSchema.safeParse(await request.json());
+    if (!parsed.success)
+      throw new BookingError(parsed.error.issues[0].message, 400);
+    const input = parsed.data;
+    const found = await prisma.post.findUnique({ where: { id: input.postId } });
+    if (!found || found.userId === user.id)
+      throw new BookingError("Offering not available", 404);
+    const result = await prisma.$transaction(async (tx) => {
+      await lockParticipants(tx, [user.id, found.userId]);
+      await tx.$queryRaw`SELECT id FROM "Post" WHERE id = ${found.id} FOR UPDATE`;
+      const post = await tx.post.findUniqueOrThrow({
+        where: { id: found.id },
+        include: { user: { select: { role: true } } },
+      });
+      if (
+        post.status !== "ACTIVE" ||
+        post.pricingType !== "FREE" ||
+        post.user.role === "ADMIN"
+      )
+        throw new BookingError(
+          "Only active free offerings can be requested",
+          409,
+        );
+      const existing = await tx.booking.findUnique({
+        where: { id: input.id },
+        include: bookingInclude,
+      });
+      if (existing) {
+        if (
+          existing.studentId !== user.id ||
+          existing.postId !== post.id ||
+          existing.slotId !== input.slotId
+        )
+          throw new BookingError("Request ID already in use", 409);
+        const conversation = await getOrCreateConversation(tx, user.id, post.userId);
+        return { booking: existing, conversationId: conversation.id };
+      }
+      const slot = await tx.sessionSlot.findFirst({
+        where: {
+          id: input.slotId,
+          postId: post.id,
+          startsAt: { gt: new Date() },
+          bookings: { none: { status: { in: ["PENDING", "ACCEPTED"] } } },
         },
       });
-    }
-
-    const effectiveMentorId = mentorUser.id;
-
-    // Verify or find post
-    let targetPostId = providedPostId;
-    if (!targetPostId) {
-      const existingPost = await prisma.post.findFirst({
-        where: { userId: effectiveMentorId, status: "ACTIVE" },
+      if (!slot)
+        throw new BookingError("This time slot is no longer available", 409);
+      const duplicate = await tx.booking.findFirst({
+        where: {
+          studentId: user.id,
+          postId: post.id,
+          status: { in: ["PENDING", "ACCEPTED"] },
+        },
       });
-      if (existingPost) {
-        targetPostId = existingPost.id;
-      } else {
-        // Fallback: create default post reference for this mentor
-        const createdPost = await prisma.post.create({
-          data: {
-            userId: effectiveMentorId,
-            skillName: sessionTitle || "General Mentorship",
-            category: "General",
-            title: sessionTitle || "1-on-1 Peer Mentorship Session",
-            description: "Direct 1-on-1 technical and career mentorship session",
-            pricingType,
-            priceAmount: pricingType === "PAID" && rawPrice ? parseFloat(String(rawPrice)) || null : null,
-            status: "ACTIVE",
-          },
-        });
-        targetPostId = createdPost.id;
-      }
-    }
-
-    // Calculate XP discount if requested and paid
-    let xpDeducted = 0;
-    let discountInfo = null;
-
-    if (pricingType === "PAID" && redeemXp && rawPrice) {
-      const calc = calculateXpDiscount(studentUser.xp, rawPrice);
-      if (calc.canApply) {
-        xpDeducted = calc.badge.redeemXpCost;
-        discountInfo = {
-          badgeName: calc.badge.name,
-          discountAmount: calc.discountAmount,
-          finalPrice: calc.finalPrice,
-          xpRedeemed: xpDeducted,
-        };
-      }
-    }
-
-    const meetingCode = Math.random().toString(36).substring(2, 10);
-    const meetingUrl = `https://meet.google.com/skv-${meetingCode}`;
-
-    const [booking] = await prisma.$transaction([
-      prisma.booking.create({
+      if (duplicate)
+        throw new BookingError(
+          "You already have an active request for this offering",
+          409,
+        );
+      const recent = await tx.booking.count({
+        where: {
+          studentId: user.id,
+          createdAt: { gte: new Date(Date.now() - 3600000) },
+        },
+      });
+      if (recent >= 5)
+        throw new BookingError(
+          "Up to 5 requests per hour. Please try later.",
+          429,
+        );
+      if (
+        await conflictingBooking(
+          tx,
+          [user.id, post.userId],
+          slot.startsAt,
+          slot.endsAt,
+        )
+      )
+        throw new BookingError(
+          "This slot overlaps a reserved session. Choose another time.",
+          409,
+        );
+      const booking = await tx.booking.create({
         data: {
-          postId: targetPostId,
-          mentorId: effectiveMentorId,
-          studentId: session.id,
-          status: "ACCEPTED",
-          scheduledAt: scheduledAt ? new Date(scheduledAt) : new Date(Date.now() + 86400000),
-          meetingUrl,
+          id: input.id,
+          postId: post.id,
+          mentorId: post.userId,
+          studentId: user.id,
+          slotId: slot.id,
+          scheduledAt: slot.startsAt,
+          endsAt: slot.endsAt,
         },
-        include: {
-          post: true,
-          mentor: {
-            select: { id: true, name: true, email: true, image: true },
-          },
-        },
-      }),
-      // Deduct XP if discount applied
-      prisma.user.update({
-        where: { id: session.id },
-        data: {
-          xp: xpDeducted > 0 ? { decrement: xpDeducted } : undefined,
-          completedActivities: {
-            push: `booking_created:${targetPostId}`,
-          },
-        },
-      }),
-    ]);
-
-    const badge = getBadgeForXp(studentUser.xp - xpDeducted);
-
+        include: bookingInclude,
+      });
+      const conversationId = await saveBookingNotice(tx, booking, user.id, post.title, "requested");
+      return { booking, conversationId };
+    });
+    after(() =>
+      notifyChatUsers([user.id, found.userId], result.conversationId),
+    );
     return NextResponse.json({
       success: true,
-      booking,
-      meetingUrl,
-      discountInfo,
-      currentBadge: badge,
-      remainingXp: studentUser.xp - xpDeducted,
-      message: discountInfo
-        ? `Session confirmed! Applied ${discountInfo.badgeName} discount (-₹${discountInfo.discountAmount}).`
-        : "Session confirmed! Google Meet link has been generated.",
+      booking: presentBooking(result.booking),
+      message: "Request sent. Awaiting mentor acceptance.",
     });
   } catch (error) {
-    console.error("POST /api/bookings error:", error);
-    return NextResponse.json({ error: "Failed to book mentor session" }, { status: 500 });
+    return bookingErrorResponse(error);
+  }
+}
+export async function PATCH(request: Request) {
+  try {
+    const user = await requireBookingUser();
+    const parsed = respondBookingSchema.safeParse(await request.json());
+    if (!parsed.success)
+      throw new BookingError(parsed.error.issues[0].message, 400);
+    const input = parsed.data;
+    const found = await prisma.booking.findFirst({
+      where: {
+        id: input.bookingId,
+        OR: [{ mentorId: user.id }, { studentId: user.id }],
+      },
+    });
+    if (!found) throw new BookingError("Session request not found", 404);
+    const result = await prisma.$transaction(async (tx) => {
+      await lockParticipants(tx, [found.studentId, found.mentorId]);
+      if (input.status === "ACCEPTED") await tx.$queryRaw`SELECT id FROM "Post" WHERE id = ${found.postId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ${found.id} FOR UPDATE`;
+      const booking = await tx.booking.findUniqueOrThrow({
+        where: { id: found.id },
+        include: bookingInclude,
+      });
+      const conversation = await getOrCreateConversation(
+        tx,
+        booking.studentId,
+        booking.mentorId,
+      );
+      const owner = booking.mentorId === user.id;
+      if (["ACCEPTED", "REJECTED"].includes(input.status) && !owner)
+        throw new BookingError("Only the offering owner can respond", 403);
+      if (input.status === "COMPLETED") {
+        if (booking.status === "COMPLETED")
+          return { booking, conversationId: conversation.id };
+        if (
+          booking.status !== "ACCEPTED" ||
+          needsMentorReview(booking) ||
+          !booking.endsAt ||
+          booking.endsAt > new Date()
+        )
+          throw new BookingError(
+            "Completion can be confirmed after an accepted session ends",
+            409,
+          );
+        const updated = await tx.booking.update({
+          where: { id: booking.id },
+          data: owner
+            ? { mentorConfirmedAt: booking.mentorConfirmedAt ?? new Date() }
+            : { studentConfirmedAt: booking.studentConfirmedAt ?? new Date() },
+          include: bookingInclude,
+        });
+        if (!updated.mentorConfirmedAt || !updated.studentConfirmedAt)
+          return { booking: updated, conversationId: conversation.id };
+        const completed = await tx.booking.update({
+          where: { id: booking.id },
+          data: { status: "COMPLETED" },
+          include: bookingInclude,
+        });
+        await rewardSession(tx, completed);
+        await saveBookingNotice(
+          tx,
+          completed,
+          user.id,
+          booking.post.title,
+          "completed",
+        );
+        return { booking: completed, conversationId: conversation.id };
+      }
+      if (input.status === "CANCELLED") {
+        if (booking.status === "CANCELLED")
+          return { booking, conversationId: conversation.id };
+        if (
+          !["PENDING", "ACCEPTED"].includes(booking.status) ||
+          booking.studentConfirmedAt ||
+          booking.mentorConfirmedAt ||
+          (booking.endsAt && booking.endsAt <= new Date())
+        )
+          throw new BookingError(
+            "This session cannot be cancelled at its current stage",
+            409,
+          );
+      } else if (input.status === "REJECTED") {
+        if (booking.status === "REJECTED")
+          return { booking, conversationId: conversation.id };
+        if (!needsMentorReview(booking))
+          throw new BookingError("This request has already been resolved", 409);
+      } else {
+        if (
+          booking.status === "ACCEPTED" &&
+          booking.meetingUrl === input.meetingUrl &&
+          !needsMentorReview(booking)
+        )
+          return { booking, conversationId: conversation.id };
+        if (
+          booking.status !== "PENDING" ||
+          !booking.slotId ||
+          !booking.endsAt ||
+          !booking.scheduledAt ||
+          booking.scheduledAt <= new Date() ||
+          booking.post.pricingType !== "FREE" ||
+          booking.post.status === "REMOVED"
+        )
+          throw new BookingError(
+            "This request needs a new free time-slot booking. Decline it and ask the student to rebook.",
+            409,
+          );
+        if (
+          await conflictingBooking(
+            tx,
+            [booking.studentId, booking.mentorId],
+            booking.scheduledAt,
+            booking.endsAt,
+            booking.id,
+          )
+        )
+          throw new BookingError(
+            "The selected time overlaps another session",
+            409,
+          );
+      }
+      const updated = await tx.booking.update({
+        where: { id: booking.id },
+        data: {
+          status: input.status,
+          meetingUrl: input.status === "ACCEPTED" ? input.meetingUrl : null,
+        },
+        include: bookingInclude,
+      });
+      await saveBookingNotice(
+        tx,
+        updated,
+        user.id,
+        booking.post.title,
+        input.status === "ACCEPTED"
+          ? "accepted"
+          : input.status === "REJECTED"
+            ? "rejected"
+            : "cancelled",
+      );
+      return { booking: updated, conversationId: conversation.id };
+    });
+    after(() =>
+      notifyChatUsers([found.studentId, found.mentorId], result.conversationId),
+    );
+    return NextResponse.json({
+      success: true,
+      booking: presentBooking(result.booking),
+      message:
+        result.booking.status === "COMPLETED"
+          ? "Both participants confirmed completion."
+          : input.status === "COMPLETED"
+            ? "Your confirmation is saved. Waiting for the other participant."
+            : "Session updated. A notice is available in Messages.",
+    });
+  } catch (error) {
+    return bookingErrorResponse(error);
   }
 }

@@ -4,9 +4,10 @@ import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/auth-context";
 import { useLoginModal } from "@/components/auth/login-modal-provider";
+import BookingRequests, { AvailabilityManager } from "@/components/mentor/booking-requests";
 import { CATEGORY_OPTIONS } from "@/lib/validations/post";
 import { getBadgeForXp } from "@/lib/badges";
-import { GraduationCap, Sparkles, Users, Megaphone, Mail } from "@/components/ui/icons";
+import { GraduationCap, Sparkles, Users, Megaphone } from "@/components/ui/icons";
 
 export type MentorPostItem = {
   id: string;
@@ -50,8 +51,9 @@ export default function MentorDashboardView() {
 
   // Posts state
   const [posts, setPosts] = useState<MentorPostItem[] | null>(null);
-  const isLoadingPosts = user ? posts === null : false;
-  const postList = posts || [];
+  const [postsOwner, setPostsOwner] = useState("");
+  const isLoadingPosts = Boolean(user && (postsOwner !== user.id || posts === null));
+  const postList = postsOwner === user?.id ? posts || [] : [];
   const [activeTab, setActiveTab] = useState<"ads" | "create" | "inquiries">("ads");
 
   // Form state
@@ -59,8 +61,7 @@ export default function MentorDashboardView() {
   const [category, setCategory] = useState<string>("Frontend");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [pricingType, setPricingType] = useState<"FREE" | "PAID">("FREE");
-  const [priceAmount, setPriceAmount] = useState<string>("499");
+  const pricingType = "FREE";
   const [availability, setAvailability] = useState("Weekends 10 AM - 2 PM");
 
   // Status feedback
@@ -78,12 +79,13 @@ export default function MentorDashboardView() {
       const res = await fetch("/api/mentor/posts");
       if (res.ok) {
         const data = await res.json();
-        setPosts(data.posts || []);
+        setPosts(data.posts || []); setPostsOwner(user?.id || "");
       }
     } catch (err) {
+      setErrorMessage("Unable to load your offerings. Please refresh to retry.");
       console.error("Error fetching mentor posts:", err);
     }
-  }, []);
+  }, [user]);
 
   // Initial load effect
   useEffect(() => {
@@ -91,13 +93,15 @@ export default function MentorDashboardView() {
     async function initLoad() {
       try {
         const res = await fetch("/api/mentor/posts");
+        if (!res.ok) throw new Error("Unable to load offerings");
         if (res.ok) {
           const data = await res.json();
           if (!ignore) {
-            setPosts(data.posts || []);
+            setPosts(data.posts || []); setPostsOwner(user?.id || "");
           }
         }
       } catch (err) {
+        if (!ignore) { setErrorMessage("Unable to load offerings. Use Retry to reload."); setPosts([]); setPostsOwner(user?.id || ""); }
         console.error("Error fetching mentor posts:", err);
       }
     }
@@ -120,17 +124,18 @@ export default function MentorDashboardView() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: user.name,
-          bio: user.profile?.bio || "Experienced developer passionate about guiding students.",
-          education: user.profile?.education || "Tech Specialist",
-          skills: user.profile?.skills || ["Programming"],
-          interests: user.profile?.interests || ["Mentorship"],
+          role: "MENTOR",
+          bio: user.profile?.bio || "",
+          education: user.profile?.education || "",
+          skills: user.profile?.skills || [],
+          interests: user.profile?.interests || [],
           headline: "Peer Mentor",
         }),
       });
 
       if (res.ok) {
         await refreshUser();
-        setSuccessMessage("Mentor role unlocked! You can now create ads and offer sessions.");
+        setSuccessMessage("Mentor role selected. Add your real profile details and publish a free offering. This does not certify your skills.");
       }
     } catch {
       setErrorMessage("Could not update account role. Please try again.");
@@ -162,7 +167,7 @@ export default function MentorDashboardView() {
           title: title.trim(),
           description: description.trim(),
           pricingType: isStudent ? "FREE" : pricingType,
-          priceAmount: isStudent ? null : (pricingType === "PAID" ? parseFloat(priceAmount) || 0 : null),
+          priceAmount: null,
           availability: availability.trim(),
         }),
       });
@@ -181,14 +186,13 @@ export default function MentorDashboardView() {
 
       setSuccessMessage(
         isStudent
-          ? `Peer-to-peer ad published! You earned +${data.xpAwarded || 20} XP towards your ${data.badge?.name || "Scholar"} badge.`
+          ? "Free peer offering published. Add your available time slots."
           : "Skill offering published successfully! Students can now find you in Search."
       );
       // Reset form
       setSkillName("");
       setTitle("");
       setDescription("");
-      setPricingType("FREE");
       // Switch back to ads list
       setActiveTab("ads");
       // Refresh list
@@ -203,17 +207,18 @@ export default function MentorDashboardView() {
 
   // Toggle Post Status (ACTIVE / PAUSED)
   const handleToggleStatus = async (post: MentorPostItem) => {
-    const nextStatus = post.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
+    const nextStatus = post.pricingType === "PAID" ? "ACTIVE" : post.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
     try {
       const res = await fetch("/api/mentor/posts", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: post.id, status: nextStatus }),
+        body: JSON.stringify({ id: post.id, status: nextStatus, ...(post.pricingType === "PAID" ? { makeFree: true } : {}) }),
       });
 
+      if (!res.ok) { const data = await res.json(); setErrorMessage(data.error || "Unable to update offering"); return; }
       if (res.ok) {
         setPosts((prev) =>
-          prev ? prev.map((p) => (p.id === post.id ? { ...p, status: nextStatus } : p)) : null
+          prev ? prev.map((p) => (p.id === post.id ? { ...p, status: nextStatus, ...(post.pricingType === "PAID" ? { pricingType: "FREE", priceAmount: null } : {}) } : p)) : null
         );
       }
     } catch (err) {
@@ -229,28 +234,32 @@ export default function MentorDashboardView() {
         method: "DELETE",
       });
 
+      if (!res.ok) { const data = await res.json(); throw new Error(data.error || "Unable to remove offering"); }
       if (res.ok) {
         setPosts((prev) => (prev ? prev.filter((p) => p.id !== postId) : null));
         setSuccessMessage("Skill ad removed.");
       }
     } catch (err) {
-      console.error("Failed to delete post:", err);
+      setErrorMessage(err instanceof Error ? err.message : "Unable to remove offering");
     }
   };
 
   // Total bookings received
   const totalBookings = postList.reduce((acc, p) => acc + (p.bookings?.length || 0), 0);
-  const activePostsCount = postList.filter((p) => p.status === "ACTIVE").length;
+  const activePostsCount = postList.filter((p) => p.status === "ACTIVE" && p.pricingType === "FREE").length;
 
   // Unauthenticated Guard
+  if (isAuthLoading) {
+    return <p role="status" className="p-12 text-center text-sm text-slate-500">Loading your studio…</p>;
+  }
   if (!isAuthLoading && !user) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center bg-slate-50/50 px-5 py-16">
+      <div className="clay-card workspace-auth">
         <div className="max-w-md w-full rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-xs">
           <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 mb-4 font-bold">
             <GraduationCap className="size-8 text-blue-600" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900">Mentor Studio Login Required</h1>
+          <h1 className="text-xl font-bold text-slate-900">Your knowledge has a place here.</h1>
           <p className="mt-2 text-xs leading-relaxed text-slate-600">
             Sign in with your mentor account to publish skill offerings, manage availability, and connect with students eager to learn.
           </p>
@@ -274,10 +283,10 @@ export default function MentorDashboardView() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50/50 py-10 px-5 sm:px-8">
+    <div className="workspace-view studio-view">
       <div className="mx-auto max-w-7xl space-y-8">
         {/* Navigation Breadcrumb */}
-        <div className="flex items-center justify-between">
+        <div className="view-breadcrumb flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
             <Link href="/" className="hover:text-slate-900 transition-colors">
               Home
@@ -301,21 +310,21 @@ export default function MentorDashboardView() {
 
         {/* Feedback Messages */}
         {xpCelebration && (
-          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-900 shadow-xs flex items-center justify-between animate-fade-in">
+          <div className="clay-card rounded-2xl border border-blue-300 bg-blue-50 p-4 text-blue-900 shadow-xs flex items-center justify-between animate-fade-in">
             <div className="flex items-center gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-slate-950 font-black text-lg">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-400 text-slate-950 font-black text-lg">
                 <Sparkles className="size-5 text-slate-950" />
               </span>
               <div>
                 <p className="font-bold text-sm">+{xpCelebration} XP Earned!</p>
-                <p className="text-xs text-amber-800">
+                <p className="text-xs text-blue-800">
                   Congratulations on publishing your skill offering ad!
                 </p>
               </div>
             </div>
             <button
               onClick={() => setXpCelebration(null)}
-              className="text-xs font-semibold text-amber-700 hover:text-amber-900"
+              className="text-xs font-semibold text-blue-700 hover:text-blue-900"
             >
               Dismiss
             </button>
@@ -323,18 +332,19 @@ export default function MentorDashboardView() {
         )}
 
         {successMessage && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+          <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-semibold text-blue-800">
             {successMessage}
           </div>
         )}
         {errorMessage && (
           <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
-            {errorMessage}
+            {errorMessage} <button type="button" onClick={() => void refreshMentorPosts()} className="ml-2 underline">Retry</button>
           </div>
         )}
 
-        {/* 1. MENTOR / STUDENT HERO & BADGE BANNER */}
-        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
+        <div className="page-heading"><div><p className="page-eyebrow">SHARE WHAT YOU KNOW</p><h2>Your teaching studio.</h2><p className="page-description">Shape your offerings. Make room for meaningful conversations.</p></div></div>
+        {/* Studio overview */}
+        <div className="studio-overview">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
             <div className="flex items-start sm:items-center gap-4">
               <div className="flex size-16 sm:size-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-slate-950 via-slate-900 to-indigo-950 text-xl sm:text-2xl font-bold text-white shadow-xs">
@@ -352,13 +362,11 @@ export default function MentorDashboardView() {
                     {user?.name || "User"}
                   </h1>
                   {user?.role === "STUDENT" ? (
-                    <span className="rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                    <span className="rounded-full bg-blue-100 border border-blue-200 px-2.5 py-0.5 text-xs font-bold text-blue-800">
                       Student Peer Creator
                     </span>
                   ) : (
-                    <svg className="size-4 text-blue-600 shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-label="Verified Mentor">
-                      <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                    </svg>
+                    <span className="rounded-full bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700">Mentor</span>
                   )}
                   {user?.role === "STUDENT" ? (
                     <span className="text-xs font-bold text-slate-600">
@@ -378,7 +386,7 @@ export default function MentorDashboardView() {
                 <div className="mt-1.5 flex items-center gap-3 text-xs text-slate-500 font-medium">
                   <span>{user?.xp || 0} XP</span>
                   <span className="text-slate-300">•</span>
-                  <span className="text-emerald-600">Accepting peer inquiries</span>
+                  <span className="text-blue-600">{activePostsCount ? "Free offerings published" : "No active free offerings"}</span>
                 </div>
               </div>
             </div>
@@ -389,7 +397,7 @@ export default function MentorDashboardView() {
                 onClick={() => setActiveTab("create")}
                 className="rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:scale-[1.02] flex items-center gap-2"
               >
-                <span>{user?.role === "STUDENT" ? "+ Post Peer Ad (+20 XP)" : "+ Post New Skill Ad"}</span>
+                <span>{user?.role === "STUDENT" ? "+ Post Peer Ad " : "+ Post New Skill Ad"}</span>
               </button>
               {user?.role === "STUDENT" && (
                 <button
@@ -397,7 +405,7 @@ export default function MentorDashboardView() {
                   onClick={handleUpgradeToMentor}
                   disabled={isSwitchingRole}
                   className="rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3.5 py-2.5 text-xs font-bold text-blue-700 transition"
-                  title="Enable paid mentorship and mentor accreditation"
+                  title="Create mentor offerings and publish session times"
                 >
                   {isSwitchingRole ? "Activating..." : "Upgrade to Mentor"}
                 </button>
@@ -413,17 +421,17 @@ export default function MentorDashboardView() {
 
           {/* Student Peer Mode Explanatory Ribbon */}
           {user?.role === "STUDENT" && (
-            <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-200/90 bg-emerald-50/70 p-4 text-emerald-950">
+            <div className="clay-card mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-blue-200/90 bg-blue-50/70 p-4 text-blue-950">
               <div className="flex items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
                   <Users className="size-4 text-white" />
                 </span>
                 <div>
-                  <p className="text-xs sm:text-sm font-bold text-emerald-900">
+                  <p className="text-xs sm:text-sm font-bold text-blue-900">
                     Student Peer Creator Mode Active
                   </p>
-                  <p className="text-[11px] sm:text-xs text-emerald-700">
-                    Your listings appear with the <strong>Student Peer</strong> badge in Search. All peer sessions are 100% free community exchanges that reward you with <strong>+20 XP</strong> and scholar badge progress!
+                  <p className="text-[11px] sm:text-xs text-blue-700">
+                    Your listings appear with the <strong>Student Peer</strong> badge in Search. All peer sessions are free. Eligible, mutually confirmed sessions earn participation XP. Publishing ads does not.
                   </p>
                 </div>
               </div>
@@ -433,14 +441,14 @@ export default function MentorDashboardView() {
                 disabled={isSwitchingRole}
                 className="inline-flex shrink-0 items-center justify-center rounded-xl border border-blue-300 bg-white hover:bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-800 shadow-2xs transition"
               >
-                {isSwitchingRole ? "Activating..." : "Want to offer paid sessions? Upgrade"}
+                {isSwitchingRole ? "Activating..." : "Want to mentor? Set up your mentor profile"}
               </button>
             </div>
           )}
 
           {/* Quick Metrics Cards */}
           <div className="grid grid-cols-2 gap-4 pt-6 sm:grid-cols-4">
-            <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+            <div className="clay-card rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Active Skill Ads
               </span>
@@ -448,7 +456,7 @@ export default function MentorDashboardView() {
               <p className="text-[10px] text-slate-500 mt-0.5">Live in student search</p>
             </div>
 
-            <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+            <div className="clay-card rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Total Inquiries
               </span>
@@ -456,27 +464,27 @@ export default function MentorDashboardView() {
               <p className="text-[10px] text-slate-500 mt-0.5">Student booking requests</p>
             </div>
 
-            <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+            <div className="clay-card rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Accreditation
+                Assessment result
               </span>
               <p className="mt-1 text-sm font-extrabold text-slate-900 truncate">
-                {user?.profile?.mentorLevel || "Not Certified"}
+                {user?.profile?.mentorLevel || "No assessment pass"}
               </p>
               <Link
                 href="/assessment?quiz=mentor_accreditation"
                 className="text-[10px] font-semibold text-blue-600 hover:underline mt-0.5 block"
               >
-                {user?.profile?.mentorLevel ? "Retake AI Test →" : "Take AI Test (+15 XP) →"}
+                {user?.profile?.mentorLevel ? "Retake AI Test →" : "Take AI Test  →"}
               </Link>
             </div>
 
-            <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+            <div className="clay-card rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Public Visibility
+                Catalog status
               </span>
-              <p className="mt-1 text-2xl font-black text-emerald-600">100%</p>
-              <p className="text-[10px] text-slate-500 mt-0.5">Indexed on explore page</p>
+              <p className="mt-1 text-lg font-bold text-blue-700">{isLoadingPosts ? "Loading…" : activePostsCount > 0 ? "Listed" : "No active ads"}</p>
+              <p className="text-[10px] text-slate-500 mt-0.5">Based on your active published offerings</p>
             </div>
           </div>
         </div>
@@ -525,7 +533,7 @@ export default function MentorDashboardView() {
             <div className="lg:col-span-7">
               <form
                 onSubmit={handleCreatePost}
-                className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-5"
+                className="clay-card rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-5"
               >
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">
@@ -610,78 +618,7 @@ export default function MentorDashboardView() {
                   />
                 </div>
 
-                {/* Pricing Type & Amount */}
-                {user?.role === "STUDENT" ? (
-                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-emerald-900">Session Model:</span>
-                      <span className="rounded-full bg-emerald-200/90 px-2.5 py-0.5 text-[10px] font-black uppercase text-emerald-950">
-                        Free Peer Exchange
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-800">
-                      Student peer ads are 100% free community sessions. You earn <strong>+20 XP</strong> and advance your <strong>{getBadgeForXp(user.xp).name}</strong> badge tier!
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700">Session Model *</label>
-                      <div className="mt-1.5 flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setPricingType("FREE")}
-                          className={`flex-1 rounded-xl py-2.5 text-xs font-bold transition border ${
-                            pricingType === "FREE"
-                              ? "bg-slate-900 text-white border-slate-900"
-                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                          }`}
-                        >
-                          Free Peer Session
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPricingType("PAID")}
-                          className={`flex-1 rounded-xl py-2.5 text-xs font-bold transition border ${
-                            pricingType === "PAID"
-                              ? "bg-slate-900 text-white border-slate-900"
-                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                          }`}
-                        >
-                          Paid Mentorship
-                        </button>
-                      </div>
-                    </div>
-
-                    {pricingType === "PAID" ? (
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700">
-                          Price (₹ INR / session) *
-                        </label>
-                        <div className="relative mt-1.5">
-                          <span className="absolute left-3.5 top-2.5 text-xs font-bold text-slate-400">
-                            ₹
-                          </span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="50"
-                            value={priceAmount}
-                            onChange={(e) => setPriceAmount(e.target.value)}
-                            className="w-full rounded-xl border border-slate-200 pl-8 pr-3.5 py-2.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                            placeholder="499"
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center pt-5">
-                        <p className="text-[11px] text-emerald-700 font-semibold bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-                          Free sessions earn high peer reviews and boost your visibility in search!
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
+                <div className="rounded-xl bg-indigo-50 p-4 text-sm leading-6 text-indigo-800">All sessions are free. Add bookable time slots below after publishing. XP recognises completed outcomes, not posting ads.</div>
 
                 {/* Availability Window */}
                 <div>
@@ -715,8 +652,8 @@ export default function MentorDashboardView() {
                     {isSubmitting
                       ? "Publishing Ad..."
                       : user?.role === "STUDENT"
-                      ? "Publish Peer Ad (+20 XP)"
-                      : "Publish Skill Ad (+15 XP)"}
+                      ? "Publish Peer Ad "
+                      : "Publish Skill Ad "}
                   </button>
                 </div>
               </form>
@@ -724,7 +661,7 @@ export default function MentorDashboardView() {
 
             {/* Live Student Preview Card */}
             <div className="lg:col-span-5 space-y-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="clay-card rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Live Preview: How Students See Your Ad
                 </span>
@@ -732,16 +669,16 @@ export default function MentorDashboardView() {
                   This is the actual card students will browse when searching on SkillVerse.
                 </p>
 
-                <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+                <div className="clay-card mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
                   {/* Role Ribbon Preview */}
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                     {user?.role === "STUDENT" ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-800">
                         Student Peer Ad • {getBadgeForXp(user.xp).name}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-800">
-                        Industry Mentor • Verified
+                        Mentor offering
                       </span>
                     )}
                     <span className="text-[10px] font-semibold text-slate-400 uppercase">Preview</span>
@@ -761,8 +698,8 @@ export default function MentorDashboardView() {
                       <div>
                         <div className="flex items-center gap-1.5">
                           <h4 className="text-sm font-bold text-slate-900">{user?.name || "Your Name"}</h4>
-                          {user?.role !== "STUDENT" && (
-                            <svg className="size-3.5 text-blue-600 shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-label="Verified Mentor">
+                          {user?.profile?.mentorLevel === "Assessment passed" && (
+                            <svg className="size-3.5 text-blue-600 shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-label="Assessment passed">
                               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                             </svg>
                           )}
@@ -770,7 +707,7 @@ export default function MentorDashboardView() {
                         <p className="text-[11px] text-slate-500">
                           {user?.role === "STUDENT"
                             ? `Student Peer • ${getBadgeForXp(user.xp).name}`
-                            : (user?.profile?.mentorLevel || user?.profile?.headline || "Experienced Peer Mentor")}
+                            : (user?.profile?.mentorLevel || user?.profile?.headline || "Peer mentor")}
                         </p>
                       </div>
                     </div>
@@ -795,7 +732,7 @@ export default function MentorDashboardView() {
                     <div>
                       <span className="block text-[10px] text-slate-400 font-semibold uppercase">Pricing</span>
                       <span className="font-extrabold text-slate-900">
-                        {pricingType === "FREE" ? "Free Session" : `₹${priceAmount || "499"}`}
+                        Free Session
                       </span>
                     </div>
                     <div className="text-right">
@@ -862,7 +799,7 @@ export default function MentorDashboardView() {
                   onClick={() => setActiveTab("create")}
                   className="mt-5 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition"
                 >
-                  + Create Your First Skill Ad (+15 XP)
+                  + Create Your First Skill Ad
                 </button>
               </div>
             ) : (
@@ -870,14 +807,14 @@ export default function MentorDashboardView() {
                 {postList.map((post) => (
                   <div
                     key={post.id}
-                    className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-xs hover:border-slate-300 transition"
+                    className="clay-card flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-xs hover:border-slate-300 transition"
                   >
                     <div>
                       {/* Top Badges & Status */}
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2 flex-wrap">
                           {user?.role === "STUDENT" ? (
-                            <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                            <span className="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-bold text-blue-800">
                               Peer Ad
                             </span>
                           ) : (
@@ -896,8 +833,8 @@ export default function MentorDashboardView() {
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                             post.status === "ACTIVE"
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                              : "bg-amber-100 text-amber-800 border border-amber-300"
+                              ? "bg-blue-100 text-blue-800 border border-blue-300"
+                              : "bg-blue-100 text-blue-800 border border-blue-300"
                           }`}
                         >
                           {post.status}
@@ -949,7 +886,7 @@ export default function MentorDashboardView() {
                           onClick={() => handleToggleStatus(post)}
                           className="rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 transition"
                         >
-                          {post.status === "ACTIVE" ? "Pause Ad" : "Activate Ad"}
+                          {post.pricingType === "PAID" ? "Make free & activate" : post.status === "ACTIVE" ? "Pause Ad" : "Activate Ad"}
                         </button>
                         <button
                           type="button"
@@ -975,67 +912,11 @@ export default function MentorDashboardView() {
           </div>
         )}
 
-        {/* 5. TAB CONTENT: STUDENT INQUIRIES & SESSIONS */}
-        {activeTab === "inquiries" && (
-          <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-xs">
-            <h2 className="text-lg font-bold text-slate-900">Student Booking Requests</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Sessions requested by students for your published offerings.
-            </p>
+        <AvailabilityManager posts={postList} />
 
-            {totalBookings === 0 ? (
-              <div className="mt-8 text-center py-10">
-                <Mail className="size-8 text-slate-400 mx-auto" />
-                <p className="mt-2 text-sm font-bold text-slate-800">No session requests yet</p>
-                <p className="mt-1 text-xs text-slate-500 max-w-sm mx-auto">
-                  As students search for skills and discover your ads, their session requests and 1-on-1 bookings will appear here.
-                </p>
-                <Link
-                  href="/messages"
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xs"
-                >
-                  Open Messages Direct Chat →
-                </Link>
-              </div>
-            ) : (
-              <div className="mt-6 space-y-4">
-                {postList.flatMap((p) => p.bookings || []).map((booking) => (
-                  <div
-                    key={booking.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="size-10 rounded-full bg-slate-200 overflow-hidden flex items-center justify-center font-bold text-xs text-slate-700">
-                        {booking.student.image ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={booking.student.image} alt={booking.student.name} className="size-full object-cover" />
-                        ) : (
-                          booking.student.name.slice(0, 2).toUpperCase()
-                        )}
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-slate-900">{booking.student.name}</h4>
-                        <p className="text-[11px] text-slate-500">{booking.student.email}</p>
-                      </div>
-                    </div>
+        {/* Session requests are loaded independently so archived offerings remain reviewable. */}
+        {activeTab === "inquiries" && <BookingRequests onUpdated={refreshMentorPosts} />}
 
-                    <div className="flex items-center gap-3">
-                      <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold text-blue-700">
-                        {booking.status}
-                      </span>
-                      <Link
-                        href="/messages"
-                        className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white"
-                      >
-                        Message Student
-                      </Link>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

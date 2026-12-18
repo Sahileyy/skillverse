@@ -1,7 +1,6 @@
 import MentorDashboardView from "@/components/mentor/mentor-dashboard-view";
 import LoginModalProvider from "@/components/auth/login-modal-provider";
-import SiteHeader from "@/components/layout/site-header";
-import SiteFooter from "@/components/layout/site-footer";
+import WorkspaceShell from "@/components/layout/workspace-shell";
 
 export const metadata = {
   title: "Mentor Studio — Post Skill Ads & Connect with Students | SkillVerse",
@@ -11,12 +10,12 @@ export const metadata = {
 
 export default function MentorDashboardPage() {
   return (
-    <main className="min-h-screen bg-white font-sans text-slate-900">
+    <div>
       <LoginModalProvider>
-        <SiteHeader />
-        <MentorDashboardView />
-        <SiteFooter />
+        <WorkspaceShell>
+          <MentorDashboardView />
+        </WorkspaceShell>
       </LoginModalProvider>
-    </main>
+    </div>
   );
 }

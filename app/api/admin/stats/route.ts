@@ -57,104 +57,108 @@ export async function GET() {
     });
 
     // Recent 5 activities
-    const [recentUsers, recentPosts, recentBookings, recentReports] = await Promise.all([
-      prisma.user.findMany({
-        take: 5,
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          xp: true,
-          createdAt: true,
-        },
-      }),
-      prisma.post.findMany({
-        take: 5,
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          title: true,
-          skillName: true,
-          pricingType: true,
-          priceAmount: true,
-          status: true,
-          createdAt: true,
-          user: {
-            select: {
-              name: true,
-              role: true,
+    const [recentUsers, recentPosts, recentBookings, recentReports] =
+      await Promise.all([
+        prisma.user.findMany({
+          take: 5,
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            xp: true,
+            createdAt: true,
+          },
+        }),
+        prisma.post.findMany({
+          take: 5,
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            title: true,
+            skillName: true,
+            pricingType: true,
+            priceAmount: true,
+            status: true,
+            createdAt: true,
+            user: {
+              select: {
+                name: true,
+                role: true,
+              },
             },
           },
-        },
-      }),
-      prisma.booking.findMany({
-        take: 5,
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          status: true,
-          createdAt: true,
-          student: { select: { name: true } },
-          mentor: { select: { name: true } },
-          post: { select: { title: true, skillName: true } },
-        },
-      }),
-      prisma.report.findMany({
-        take: 5,
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          targetType: true,
-          reason: true,
-          status: true,
-          createdAt: true,
-          reporter: { select: { name: true } },
-        },
-      }),
-    ]);
+        }),
+        prisma.booking.findMany({
+          take: 5,
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
+            student: { select: { name: true } },
+            mentor: { select: { name: true } },
+            post: { select: { title: true, skillName: true } },
+          },
+        }),
+        prisma.report.findMany({
+          take: 5,
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            targetType: true,
+            reason: true,
+            status: true,
+            createdAt: true,
+            reporter: { select: { name: true } },
+          },
+        }),
+      ]);
 
-    return NextResponse.json({
-      metrics: {
-        users: {
-          total: totalUsers,
-          students: studentUsers,
-          mentors: mentorUsers,
-          admins: adminUsers,
+    return NextResponse.json(
+      {
+        metrics: {
+          users: {
+            total: totalUsers,
+            students: studentUsers,
+            mentors: mentorUsers,
+            admins: adminUsers,
+          },
+          posts: {
+            total: totalPosts,
+            studentPeerAds: studentPeerAdsCount,
+            mentorAds: mentorAdsCount,
+            free: freePosts,
+            paid: paidPosts,
+            active: activePosts,
+          },
+          bookings: {
+            total: totalBookings,
+            pending: pendingBookings,
+            completed: completedBookings,
+          },
+          reports: {
+            total: totalReports,
+            pending: pendingReports,
+          },
+          economy: {
+            totalXpDistributed: usersWithXp._sum.xp || 0,
+            averageXp: Math.round(usersWithXp._avg.xp || 0),
+          },
         },
-        posts: {
-          total: totalPosts,
-          studentPeerAds: studentPeerAdsCount,
-          mentorAds: mentorAdsCount,
-          free: freePosts,
-          paid: paidPosts,
-          active: activePosts,
-        },
-        bookings: {
-          total: totalBookings,
-          pending: pendingBookings,
-          completed: completedBookings,
-        },
-        reports: {
-          total: totalReports,
-          pending: pendingReports,
-        },
-        economy: {
-          totalXpDistributed: usersWithXp._sum.xp || 0,
-          averageXp: Math.round(usersWithXp._avg.xp || 0),
+        recent: {
+          users: recentUsers,
+          posts: recentPosts,
+          bookings: recentBookings,
+          reports: recentReports,
         },
       },
-      recent: {
-        users: recentUsers,
-        posts: recentPosts,
-        bookings: recentBookings,
-        reports: recentReports,
-      },
-    });
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   } catch (error: unknown) {
     console.error("Admin Stats API Error:", error);
-    const message = error instanceof Error ? error.message : "Internal server error fetching admin stats";
+    const message = "Unable to complete the admin request";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

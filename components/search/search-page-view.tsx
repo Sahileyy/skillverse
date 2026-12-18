@@ -2,11 +2,15 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLoginModal } from "@/components/auth/login-modal-provider";
 import { useAuth } from "@/components/auth/auth-context";
 import { getBadgeForXp } from "@/lib/badges";
 import { Users, Star, X, Check, AlertTriangle } from "@/components/ui/icons";
+import { ReportButton } from "@/components/ui/report-button";
+import { Spotlight } from "@/components/ui/spotlight";
+import { AnimatedBackground, AnimatedBackgroundItem } from "@/components/ui/animated-background";
 
 export type MentorPost = {
   id: string;
@@ -32,204 +36,6 @@ export type MentorPost = {
   isVerifiedPeer?: boolean;
 };
 
-export const MENTOR_POSTS_DATA: MentorPost[] = [
-  {
-    id: "post-1",
-    mentorId: "mentor-aarav",
-    mentorName: "Aarav Sharma",
-    mentorAvatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80",
-    mentorHeadline: "Senior Frontend Engineer • Ex-Amazon",
-    creatorRole: "MENTOR",
-    badgeName: "Senior Mentor",
-    badgeIcon: "",
-    skillName: "React",
-    category: "Frontend",
-    title: "1-on-1 React Component Patterns & State Optimization",
-    description: "Deep-dive into clean component composition, hooks architecture, Zustand vs Redux, and diagnosing unnecessary re-renders in production applications.",
-    pricingType: "FREE",
-    priceAmount: null,
-    availability: "Weekends 10 AM - 2 PM",
-    rating: 4.9,
-    reviewCount: 52,
-    sessionsCompleted: 140,
-    tags: ["React", "TypeScript", "Next.js", "Performance"],
-  },
-  {
-    id: "post-2",
-    mentorId: "mentor-maya",
-    mentorName: "Dr. Maya Patel",
-    mentorAvatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80",
-    mentorHeadline: "AI Researcher & Data Scientist",
-    creatorRole: "MENTOR",
-    badgeName: "Master Mentor",
-    badgeIcon: "",
-    skillName: "Python",
-    category: "AI / ML",
-    title: "Applied Machine Learning & PyTorch Model Training",
-    description: "Hands-on guidance on dataset preprocessing, neural network debugging in PyTorch, and deploying models using FastAPI and Docker.",
-    pricingType: "PAID",
-    priceAmount: "₹499",
-    availability: "Mon, Wed & Sat Evenings",
-    rating: 5.0,
-    reviewCount: 38,
-    sessionsCompleted: 95,
-    tags: ["Python", "PyTorch", "NLP", "Machine Learning"],
-  },
-  {
-    id: "post-3",
-    mentorId: "mentor-noah",
-    mentorName: "Noah Chen",
-    mentorAvatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80",
-    mentorHeadline: "Product Designer & Design Systems Lead",
-    creatorRole: "MENTOR",
-    badgeName: "Senior Mentor",
-    badgeIcon: "",
-    skillName: "UI/UX Design",
-    category: "UI/UX Design",
-    title: "Production Design Systems & Figma Architecture",
-    description: "Learn how to build scalable design tokens, auto-layout components, interactive prototypes, and prepare crisp handoffs for frontend engineering teams.",
-    pricingType: "FREE",
-    priceAmount: null,
-    availability: "Weekdays 6 PM - 9 PM",
-    rating: 4.8,
-    reviewCount: 44,
-    sessionsCompleted: 110,
-    tags: ["UI/UX Design", "Figma", "Design Tokens", "Accessibility"],
-  },
-  {
-    id: "post-4",
-    mentorId: "mentor-priya",
-    mentorName: "Priya Sundaram",
-    mentorAvatar: "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=300&q=80",
-    mentorHeadline: "Backend Architect • Distributed Systems",
-    creatorRole: "MENTOR",
-    badgeName: "Senior Mentor",
-    badgeIcon: "",
-    skillName: "PostgreSQL",
-    category: "Backend",
-    title: "Database Schema Design & Query Optimization",
-    description: "Master indexing strategies, query execution plans, connection pooling, and relational modeling for high-scale backend services.",
-    pricingType: "PAID",
-    priceAmount: "₹699",
-    availability: "Tue & Thu Evenings",
-    rating: 4.9,
-    reviewCount: 61,
-    sessionsCompleted: 175,
-    tags: ["PostgreSQL", "Go", "Prisma", "Database Tuning"],
-  },
-  {
-    id: "post-5",
-    mentorId: "mentor-karthik",
-    mentorName: "Karthik Rajan",
-    mentorAvatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80",
-    mentorHeadline: "CS Student & Web Peer • Silver Explorer",
-    creatorRole: "STUDENT",
-    creatorXp: 180,
-    badgeName: "Silver Explorer",
-    badgeIcon: "",
-    skillName: "Next.js",
-    category: "Frontend",
-    title: "Peer-to-Peer Next.js App Router Practice & Code Pairing",
-    description: "Hey! Let's practice Next.js App Router together. We can pair on Server Components, layout nesting, Tailwind styling, and deploying personal projects.",
-    pricingType: "FREE",
-    priceAmount: null,
-    availability: "Weekends All Day",
-    rating: 4.9,
-    reviewCount: 29,
-    sessionsCompleted: 82,
-    tags: ["Next.js", "React", "TypeScript", "Tailwind", "Peer Learning"],
-    isVerifiedPeer: true,
-  },
-  {
-    id: "post-6",
-    mentorId: "mentor-anita",
-    mentorName: "Anita Joseph",
-    mentorAvatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=300&q=80",
-    mentorHeadline: "Student Competitive Programmer • Gold Scholar",
-    creatorRole: "STUDENT",
-    creatorXp: 340,
-    badgeName: "Gold Practitioner",
-    badgeIcon: "",
-    skillName: "Data Structures",
-    category: "Backend",
-    title: "Peer DSA Problem Solving & LeetCode Pattern Practice",
-    description: "Study buddy session! Let's work through Binary Trees, Dynamic Programming, and Two-Pointer patterns together. No stress, collaborative peer review.",
-    pricingType: "FREE",
-    priceAmount: null,
-    availability: "Daily 7 PM - 9 PM",
-    rating: 5.0,
-    reviewCount: 73,
-    sessionsCompleted: 210,
-    tags: ["Data Structures", "Algorithms", "C++", "Python", "DSA", "Peer Study"],
-    isVerifiedPeer: true,
-  },
-  {
-    id: "post-7",
-    mentorId: "mentor-devon",
-    mentorName: "Devon Vance",
-    mentorAvatar: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=300&q=80",
-    mentorHeadline: "Mobile Engineer • Flutter & iOS",
-    creatorRole: "MENTOR",
-    badgeName: "Associate Mentor",
-    badgeIcon: "",
-    skillName: "Flutter",
-    category: "Mobile",
-    title: "Cross-Platform Mobile App Development in Flutter",
-    description: "From beginner widgets to BLoC state management, native device APIs, and preparing iOS / Android builds for store submission.",
-    pricingType: "PAID",
-    priceAmount: "₹399",
-    availability: "Fri & Sat Evenings",
-    rating: 4.7,
-    reviewCount: 21,
-    sessionsCompleted: 54,
-    tags: ["Flutter", "Dart", "iOS", "Mobile App"],
-  },
-  {
-    id: "post-8",
-    mentorId: "mentor-zain",
-    mentorName: "Zainab Al-Mansoor",
-    mentorAvatar: "https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?auto=format&fit=crop&w=300&q=80",
-    mentorHeadline: "Cloud Solutions Architect • AWS Certified",
-    creatorRole: "MENTOR",
-    badgeName: "Senior Mentor",
-    badgeIcon: "",
-    skillName: "Cloud & DevOps",
-    category: "DevOps & Cloud",
-    title: "CI/CD Pipelines, Docker & AWS Cloud Infrastructure",
-    description: "Learn how to containerize apps with Docker, write GitHub Actions CI/CD workflows, and provision secure AWS infrastructure (ECS, S3, RDS).",
-    pricingType: "PAID",
-    priceAmount: "₹599",
-    availability: "Weekends 11 AM - 3 PM",
-    rating: 4.9,
-    reviewCount: 35,
-    sessionsCompleted: 88,
-    tags: ["AWS", "Docker", "CI/CD", "DevOps", "Kubernetes"],
-  },
-  {
-    id: "post-9",
-    mentorId: "mentor-rohan",
-    mentorName: "Rohan Verma",
-    mentorAvatar: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=300&q=80",
-    mentorHeadline: "CS Sophomore • Peer Code Practice & Review",
-    creatorRole: "STUDENT",
-    creatorXp: 140,
-    badgeName: "Silver Explorer",
-    badgeIcon: "",
-    skillName: "Python",
-    category: "AI / ML",
-    title: "Peer-to-Peer Python OOP & Beginner Scripting Help",
-    description: "Let's code together! We can review Python OOP basics, write small automation scripts, and debug coursework assignments with zero pressure.",
-    pricingType: "FREE",
-    priceAmount: null,
-    availability: "Weekdays 5 PM - 8 PM",
-    rating: 4.8,
-    reviewCount: 16,
-    sessionsCompleted: 38,
-    tags: ["Python", "OOP", "Beginner", "Peer Learning", "Study Buddy"],
-    isVerifiedPeer: true,
-  },
-];
-
 const CATEGORIES = [
   "All Categories",
   "Frontend",
@@ -248,10 +54,9 @@ export default function SearchPageView() {
 
   const [query, setQuery] = useState(initialQuery);
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
-  const [pricingFilter, setPricingFilter] = useState<"ALL" | "FREE" | "PAID">("ALL");
   const [roleFilter, setRoleFilter] = useState<"ALL" | "MENTOR" | "STUDENT">(initialRole);
   const [sortBy, setSortBy] = useState<"rating" | "reviews" | "sessions">("rating");
-  
+
   const router = useRouter();
   const openLoginModal = useLoginModal();
   const { user, refreshUser, isLoading } = useAuth();
@@ -281,6 +86,8 @@ export default function SearchPageView() {
 
   // Live posts fetched from PostgreSQL database
   const [dbPosts, setDbPosts] = useState<MentorPost[]>([]);
+  const [postsLoading, setPostsLoading] = useState(true);
+  const [postsError, setPostsError] = useState("");
 
   const [refreshCount, setRefreshCount] = useState(0);
 
@@ -288,8 +95,11 @@ export default function SearchPageView() {
     let ignore = false;
 
     async function fetchPosts() {
+      setPostsLoading(true);
+      setPostsError("");
       try {
-        const res = await fetch("/api/posts");
+        const res = await fetch("/api/posts", { cache: "no-store" });
+        if (!res.ok) throw new Error("Unable to load published offerings. Please try again.");
         if (res.ok && !ignore) {
           const data = await res.json();
           if (Array.isArray(data.posts)) {
@@ -337,14 +147,14 @@ export default function SearchPageView() {
                 (isStudent
                   ? `Student Peer Learner • ${badge.name}`
                   : (p.user?.profile?.mentorLevel
-                    ? `${p.user.profile.mentorLevel} • Verified Mentor`
-                    : "Verified Peer Mentor"));
+                    ? `${p.user.profile.mentorLevel}`
+                    : "Mentor"));
 
               const revs = p.user?.reviewsRecv || [];
               const avgRating =
                 revs.length > 0
                   ? revs.reduce((acc, r) => acc + r.rating, 0) / revs.length
-                  : 5.0;
+                  : 0;
 
               return {
                 id: p.id,
@@ -354,7 +164,7 @@ export default function SearchPageView() {
                 mentorHeadline: headline,
                 creatorRole,
                 creatorXp: userXp,
-                badgeName: isStudent ? badge.name : (p.user?.profile?.mentorLevel || "Verified Mentor"),
+                badgeName: isStudent ? badge.name : (p.user?.profile?.mentorLevel || "Mentor"),
                 badgeIcon: "",
                 skillName: p.skillName,
                 category: p.category,
@@ -362,12 +172,12 @@ export default function SearchPageView() {
                 description: p.description,
                 pricingType: isStudent ? "FREE" : p.pricingType,
                 priceAmount: isStudent ? null : (p.pricingType === "PAID" && p.priceAmount ? `₹${p.priceAmount}` : null),
-                availability: p.availability || "Weekends & Evenings",
+                availability: p.availability || "Ask about availability",
                 rating: avgRating,
-                reviewCount: revs.length || 1,
-                sessionsCompleted: (p.user?._count?.recvBookings || 0) + 1,
+                reviewCount: revs.length,
+                sessionsCompleted: p.user?._count?.recvBookings || 0,
                 tags: [p.skillName, p.category, ...(p.user?.profile?.skills || [])],
-                isVerifiedPeer: true,
+                isVerifiedPeer: false,
               };
             });
 
@@ -377,7 +187,9 @@ export default function SearchPageView() {
           }
         }
       } catch (err) {
-        console.error("Failed to load live database posts:", err);
+        if (!ignore) setPostsError(err instanceof Error ? err.message : "Unable to load offerings");
+      } finally {
+        if (!ignore) setPostsLoading(false);
       }
     }
 
@@ -425,8 +237,8 @@ export default function SearchPageView() {
       }
 
       setPeerAdSuccess({
-        message: data.message || "Peer skill ad published! You earned +20 XP.",
-        xp: data.xpAwarded || 20,
+        message: data.message || "Free peer offering published. Add time slots in your studio.",
+        xp: data.xpAwarded ?? 0,
         badgeName: data.badge?.name || "Scholar",
       });
 
@@ -448,10 +260,7 @@ export default function SearchPageView() {
     }
   };
 
-  // Merge live database posts with established peer listings
-  const allPosts = useMemo(() => {
-    return [...dbPosts, ...MENTOR_POSTS_DATA];
-  }, [dbPosts]);
+  const allPosts = dbPosts;
 
   // Direct substring and role-based filtering
   const filteredPosts = useMemo(() => {
@@ -472,33 +281,29 @@ export default function SearchPageView() {
         selectedCategory === "All Categories" || post.category === selectedCategory;
 
       // 3. Pricing Match
-      const matchesPricing =
-        pricingFilter === "ALL" || post.pricingType === pricingFilter;
-
-      // 4. Role Match (Mentors vs Student Peers)
       const matchesRole =
         roleFilter === "ALL" || post.creatorRole === roleFilter;
 
-      return matchesQuery && matchesCategory && matchesPricing && matchesRole;
+      return matchesQuery && matchesCategory && matchesRole;
     }).sort((a, b) => {
       if (sortBy === "rating") return b.rating - a.rating;
       if (sortBy === "reviews") return b.reviewCount - a.reviewCount;
       if (sortBy === "sessions") return b.sessionsCompleted - a.sessionsCompleted;
       return 0;
     });
-  }, [allPosts, query, selectedCategory, pricingFilter, roleFilter, sortBy]);
+  }, [allPosts, query, selectedCategory, roleFilter, sortBy]);
 
   const handleClearFilters = () => {
     setQuery("");
     setSelectedCategory("All Categories");
-    setPricingFilter("ALL");
+
     setRoleFilter("ALL");
   };
 
   if (!isLoading && user?.role === "ADMIN") {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
-        <div className="size-8 animate-spin rounded-full border-3 border-purple-600 border-t-transparent" />
+        <div className="size-8 animate-spin rounded-full border-3 border-indigo-600 border-t-transparent" />
         <p className="text-sm font-bold text-slate-800">Redirecting to Admin Command Center...</p>
         <p className="text-xs text-slate-500">Admins manage users and moderate ads directly from the Admin Dashboard.</p>
       </div>
@@ -506,10 +311,10 @@ export default function SearchPageView() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50/50 py-10 px-5 sm:px-8">
+    <div className="workspace-view search-view">
       <div className="mx-auto max-w-7xl">
         {/* Navigation Breadcrumb */}
-        <div className="mb-6 flex items-center gap-2 text-xs font-medium text-slate-500">
+        <div className="view-breadcrumb mb-6 flex items-center gap-2 text-xs font-medium text-slate-500">
           <Link href="/" className="hover:text-slate-900 transition-colors">
             Home
           </Link>
@@ -518,13 +323,13 @@ export default function SearchPageView() {
         </div>
 
         {/* Header Title */}
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="page-heading search-heading">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-              Explore Skills & Mentors
+            <p className="page-eyebrow">A DIFFERENT PERSPECTIVE</p><h1>
+              Find your kind of mentor.
             </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Browse published 1-on-1 skill sharing sessions from experienced peer mentors.
+            <p className="page-description">
+              One conversation can move you forward. Explore real offerings from mentors and student peers.
             </p>
           </div>
 
@@ -547,10 +352,10 @@ export default function SearchPageView() {
                     setIsPeerModalOpen(true);
                   }
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:scale-[1.02]"
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:scale-[1.02]"
               >
-                <span>Post Peer-to-Peer Ad</span>
-                <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-black tracking-wide">+20 XP</span>
+                <span>Share a skill</span>
+
               </button>
             )}
 
@@ -558,7 +363,7 @@ export default function SearchPageView() {
               href="/mentor/dashboard"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 shadow-xs transition"
             >
-              <span>{user?.role === "MENTOR" ? "Mentor Studio" : "Are you a Mentor? Post an Ad"}</span>
+              <span>{user?.role === "MENTOR" ? "Mentor Studio" : "Open studio"}</span>
               <span>→</span>
             </Link>
 
@@ -569,17 +374,17 @@ export default function SearchPageView() {
         </div>
 
         {/* Peer-to-Peer Community Banner */}
-        <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-200/90 bg-emerald-50/70 p-4 text-emerald-950 shadow-xs">
+        <div className="search-peer-note">
           <div className="flex items-center gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
               <Users className="size-4 text-white" />
             </span>
             <div>
-              <p className="text-xs sm:text-sm font-bold text-emerald-900">
+              <p className="text-xs sm:text-sm font-bold text-blue-900">
                 Peer-to-Peer Skill Sharing & Mentorship
               </p>
-              <p className="text-[11px] sm:text-xs text-emerald-700">
-                Students can create <strong>100% free peer ads</strong> to collaborate, review code, earn <strong>+20 XP</strong>, and unlock higher scholar badge tiers!
+              <p className="text-[11px] sm:text-xs text-blue-700">
+                Students can create <strong>100% free peer ads</strong> to collaborate, review code, learn with other students, and share practical experience!
               </p>
             </div>
           </div>
@@ -590,15 +395,15 @@ export default function SearchPageView() {
                 if (!user) openLoginModal();
                 else setIsPeerModalOpen(true);
               }}
-              className="inline-flex shrink-0 items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition"
+              className="inline-flex shrink-0 items-center justify-center rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition"
             >
-              + Post Peer Ad (+20 XP)
+              + Post Peer Ad
             </button>
           )}
         </div>
 
         {/* SEARCH & CONTROLS BAR (MentorCruise / GrowthMentor inspired) */}
-        <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="clay-card search-controls">
           {/* Main Input Row */}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             {/* Search Input */}
@@ -657,7 +462,7 @@ export default function SearchPageView() {
                 onClick={() => setRoleFilter("STUDENT")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
                   roleFilter === "STUDENT"
-                    ? "bg-emerald-600 text-white shadow-xs"
+                    ? "bg-blue-600 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -665,42 +470,7 @@ export default function SearchPageView() {
               </button>
             </div>
 
-            {/* Pricing Filter Pills */}
-            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-1">
-              <button
-                type="button"
-                onClick={() => setPricingFilter("ALL")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                  pricingFilter === "ALL"
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                All Price
-              </button>
-              <button
-                type="button"
-                onClick={() => setPricingFilter("FREE")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                  pricingFilter === "FREE"
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Free Only
-              </button>
-              <button
-                type="button"
-                onClick={() => setPricingFilter("PAID")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                  pricingFilter === "PAID"
-                    ? "bg-blue-600 text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Paid
-              </button>
-            </div>
+            <span className="text-xs font-medium text-indigo-700">All sessions are free</span>
 
             {/* Sort Dropdown */}
             <div className="flex items-center gap-2">
@@ -713,7 +483,7 @@ export default function SearchPageView() {
                 onChange={(e) => setSortBy(e.target.value as "rating" | "reviews" | "sessions")}
                 className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-blue-500 focus:outline-none"
               >
-                <option value="rating">Highest Rated (5.0 Stars)</option>
+                <option value="rating">Highest rated</option>
                 <option value="reviews">Most Reviews</option>
                 <option value="sessions">Most Completed Sessions</option>
               </select>
@@ -725,25 +495,29 @@ export default function SearchPageView() {
             <span className="mr-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
               Category:
             </span>
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all ${
-                  selectedCategory === cat
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+            <AnimatedBackground>
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  aria-pressed={selectedCategory === cat}
+                  className={`relative isolate rounded-full px-3 py-2 text-xs font-semibold transition-colors ${
+                    selectedCategory === cat
+                      ? "text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  <AnimatedBackgroundItem active={selectedCategory === cat} className="bg-indigo-600 shadow-sm" />
+                  {cat}
+                </button>
+              ))}
+            </AnimatedBackground>
           </div>
         </div>
 
         {/* Active Filter summary */}
-        {(query || selectedCategory !== "All Categories" || pricingFilter !== "ALL" || roleFilter !== "ALL") && (
+        {(query || selectedCategory !== "All Categories" || roleFilter !== "ALL") && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50/60 px-4 py-2 text-xs text-blue-900">
             <div className="flex items-center gap-2">
               <span className="font-semibold">Filtered by:</span>
@@ -756,11 +530,7 @@ export default function SearchPageView() {
               {selectedCategory !== "All Categories" && (
                 <span className="rounded bg-blue-100 px-2 py-0.5">{selectedCategory}</span>
               )}
-              {pricingFilter !== "ALL" && (
-                <span className="rounded bg-blue-100 px-2 py-0.5">
-                  {pricingFilter === "FREE" ? "Free Sessions" : "Paid Sessions"}
-                </span>
-              )}
+
             </div>
             <button
               type="button"
@@ -774,32 +544,32 @@ export default function SearchPageView() {
 
         {/* RESULTS GRID: MENTOR & PEER POST CARDS */}
         <div className="mt-8">
-          {filteredPosts.length > 0 ? (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-2">
+          {postsLoading ? <p role="status" className="py-12 text-center text-sm text-slate-500">Loading published offerings…</p> : postsError ? <div role="alert" className="py-12 text-center text-sm text-rose-600">{postsError}<button type="button" onClick={() => setRefreshCount((count) => count + 1)} className="ml-3 underline">Retry</button></div> : filteredPosts.length > 0 ? (
+            <div className="search-results grid gap-5 md:grid-cols-2">
               {filteredPosts.map((post) => (
                 <div
                   key={post.id}
-                  className={`flex flex-col justify-between rounded-2xl border bg-white p-6 shadow-xs transition-all hover:shadow-xl ${
+                  className={`clay-card spotlight-card flex flex-col justify-between rounded-2xl border bg-white p-6 shadow-xs transition-all hover:shadow-xl ${
                     post.creatorRole === "STUDENT"
-                      ? "border-emerald-200/90 hover:border-emerald-400 hover:shadow-emerald-100/50"
+                      ? "border-blue-200/90 hover:border-blue-400 hover:shadow-blue-100/50"
                       : "border-slate-200 hover:border-slate-300 hover:shadow-slate-100"
                   }`}
                 >
+                  <Spotlight />
                   <div>
                     {/* Role Indication Header Ribbon */}
                     <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
                       {post.creatorRole === "STUDENT" ? (
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 shadow-2xs">
+                        <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800 shadow-2xs">
                           <span>Student Peer Ad</span>
-                          <span className="text-emerald-300">•</span>
-                          <span className="font-semibold text-emerald-700">{post.badgeName || "Scholar"}</span>
-                          <span className="rounded-full bg-emerald-200/70 px-1.5 py-0.5 text-[10px] font-black text-emerald-950">+20 XP Exchange</span>
+                          <span className="text-blue-300">•</span>
+                          <span className="font-semibold text-blue-700">{post.badgeName || "Scholar"}</span>
                         </div>
                       ) : (
                         <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800 shadow-2xs">
-                          <span>Industry Mentor</span>
+                          <span>Mentor offering</span>
                           <span className="text-blue-300">•</span>
-                          <span className="font-semibold text-blue-700">{post.badgeName || "Verified Pro"}</span>
+                          <span className="font-semibold text-blue-700">{post.badgeName || "Mentor"}</span>
                         </div>
                       )}
 
@@ -812,25 +582,24 @@ export default function SearchPageView() {
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex items-center gap-3.5">
                         <div className="relative size-14 shrink-0 overflow-hidden rounded-full border border-slate-200">
-                          <img
+                          <Image
                             src={post.mentorAvatar}
+                            width={56}
+                            height={56}
+                            unoptimized
                             alt={post.mentorName}
                             className="size-full object-cover"
                           />
                           <span
                             className={`absolute bottom-0 right-0 size-3 rounded-full border-2 border-white ${
-                              post.creatorRole === "STUDENT" ? "bg-emerald-500" : "bg-blue-600"
+                              post.creatorRole === "STUDENT" ? "bg-blue-500" : "bg-blue-600"
                             }`}
                           />
                         </div>
                         <div>
                           <div className="flex items-center gap-1.5">
                             <h3 className="text-base font-bold text-slate-900">{post.mentorName}</h3>
-                            {post.creatorRole !== "STUDENT" && (
-                              <svg className="size-3.5 text-blue-600 shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-label="Verified Mentor">
-                                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                              </svg>
-                            )}
+
                           </div>
                           <p className="text-xs font-medium text-slate-500">{post.mentorHeadline}</p>
                         </div>
@@ -838,9 +607,9 @@ export default function SearchPageView() {
 
                       {/* Rating & Sessions Stats */}
                       <div className="text-right">
-                        <div className="flex items-center justify-end gap-1 text-xs font-bold text-amber-500">
-                          <Star className="size-3.5 fill-amber-400 text-amber-400" />
-                          <span>{post.rating.toFixed(1)}</span>
+                        <div className="flex items-center justify-end gap-1 text-xs font-bold text-blue-500">
+                          <Star className="size-3.5 fill-blue-400 text-blue-400" />
+                          <span>{post.reviewCount ? post.rating.toFixed(1) : "No reviews"}</span>
                           <span className="text-slate-400 font-normal">({post.reviewCount})</span>
                         </div>
                         <p className="mt-0.5 text-[11px] text-slate-400">
@@ -854,7 +623,7 @@ export default function SearchPageView() {
                       <div
                         className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold ${
                           post.creatorRole === "STUDENT"
-                            ? "bg-emerald-50 text-emerald-800 border border-emerald-100"
+                            ? "bg-blue-50 text-blue-800 border border-blue-100"
                             : "bg-blue-50 text-blue-700"
                         }`}
                       >
@@ -889,14 +658,14 @@ export default function SearchPageView() {
                     <div className="flex items-center justify-between">
                       <div>
                         {post.creatorRole === "STUDENT" ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-800">
                             <span>Free Peer Session (Earns XP & Badges)</span>
                           </span>
                         ) : (
                           <span
                             className={`inline-block rounded-md px-2.5 py-1 text-xs font-bold ${
                               post.pricingType === "FREE"
-                                ? "bg-emerald-50 text-emerald-700"
+                                ? "bg-blue-50 text-blue-700"
                                 : "bg-blue-50 text-blue-700"
                             }`}
                           >
@@ -930,21 +699,21 @@ export default function SearchPageView() {
                         </Link>
                       ) : user?.role === "MENTOR" ? (
                         <Link
-                          href={`/messages`}
+                          href={`/messages?user=${encodeURIComponent(post.mentorId)}`}
                           className="flex h-10 items-center justify-center rounded-xl bg-indigo-600 text-xs font-semibold text-white transition hover:bg-indigo-700"
                         >
                           Peer Message
                         </Link>
                       ) : post.creatorRole === "STUDENT" ? (
                         <Link
-                          href={`/mentor/${post.mentorId}#booking-widget`}
-                          className="flex h-10 items-center justify-center rounded-xl bg-emerald-600 text-xs font-bold text-white transition hover:bg-emerald-700 shadow-xs"
+                          href={`/mentor/${post.mentorId}?post=${encodeURIComponent(post.id)}#booking-widget`}
+                          className="flex h-10 items-center justify-center rounded-xl bg-blue-600 text-xs font-bold text-white transition hover:bg-blue-700 shadow-xs"
                         >
                           Connect with Peer →
                         </Link>
                       ) : (
                         <Link
-                          href={`/mentor/${post.mentorId}#booking-widget`}
+                          href={`/mentor/${post.mentorId}?post=${encodeURIComponent(post.id)}#booking-widget`}
                           className="flex h-10 items-center justify-center rounded-xl bg-slate-900 text-xs font-semibold text-white transition hover:bg-blue-600"
                         >
                           Book Mentor Session →
@@ -952,6 +721,7 @@ export default function SearchPageView() {
                       )}
                     </div>
                   </div>
+                  {user?.id !== post.mentorId && <ReportButton targetType="POST" targetId={post.id} />}
                 </div>
               ))}
             </div>
@@ -1001,7 +771,7 @@ export default function SearchPageView() {
         {/* POST PEER-TO-PEER AD MODAL (FOR STUDENTS) */}
         {isPeerModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs animate-fade-in">
-            <div className="relative w-full max-w-lg rounded-3xl border border-emerald-200 bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="relative w-full max-w-lg rounded-3xl border border-blue-200 bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
               <button
                 type="button"
                 onClick={() => {
@@ -1015,32 +785,32 @@ export default function SearchPageView() {
               </button>
 
               <div className="flex items-center gap-3">
-                <div className="flex size-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800">
-                  <Users className="size-5 text-emerald-800" />
+                <div className="flex size-11 items-center justify-center rounded-2xl bg-blue-100 text-blue-800">
+                  <Users className="size-5 text-blue-800" />
                 </div>
                 <div>
                   <h3 className="text-lg font-extrabold text-slate-900">Post Peer-to-Peer Ad</h3>
                   <p className="text-xs text-slate-500">
-                    Share your knowledge with fellow students & earn <strong>+20 XP</strong>!
+                    Share your knowledge with fellow students.
                   </p>
                 </div>
               </div>
 
               {/* Scholar Badge Notice */}
-              <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900">
+              <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs text-blue-900">
                 <div className="flex items-center justify-between">
                   <span className="font-bold">Your Status:</span>
-                  <span className="rounded-full bg-emerald-200/80 px-2 py-0.5 font-bold text-emerald-900">
+                  <span className="rounded-full bg-blue-200/80 px-2 py-0.5 font-bold text-blue-900">
                     {getBadgeForXp(user?.xp || 0).name} ({user?.xp || 0} XP)
                   </span>
                 </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-800">
-                  Peer-to-peer ads are 100% free community sessions. You cannot charge monetary fees, but every ad published boosts your reputation, earns <strong>+20 XP</strong>, and helps unlock higher scholar badges!
+                <p className="mt-1.5 text-[11px] leading-relaxed text-blue-800">
+                  Peer offerings are free. Publish an offering, then add available time slots in your studio. XP is awarded for eligible completed activities, not ads.
                 </p>
               </div>
 
               {peerAdSuccess && (
-                <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-100 p-3 text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                <div className="mt-4 rounded-xl border border-blue-300 bg-blue-100 p-3 text-xs font-bold text-blue-900 flex items-center gap-1.5">
                   <Check className="size-4 shrink-0" />
                   <span>{peerAdSuccess.message}</span>
                 </div>
@@ -1062,7 +832,7 @@ export default function SearchPageView() {
                     value={peerSkill}
                     onChange={(e) => setPeerSkill(e.target.value)}
                     placeholder="e.g. React Hooks, Python DSA, Figma Basics, CSS Grid"
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
                   />
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {["React", "Python", "Data Structures", "Next.js", "Figma", "Tailwind"].map((s) => (
@@ -1083,7 +853,7 @@ export default function SearchPageView() {
                   <select
                     value={peerCategory}
                     onChange={(e) => setPeerCategory(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                   >
                     {CATEGORIES.filter((c) => c !== "All Categories").map((c) => (
                       <option key={c} value={c}>{c}</option>
@@ -1099,7 +869,7 @@ export default function SearchPageView() {
                     value={peerTitle}
                     onChange={(e) => setPeerTitle(e.target.value)}
                     placeholder="e.g. Peer Coding: Let's practice React Hooks & build a project"
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
                   />
                 </div>
 
@@ -1111,7 +881,7 @@ export default function SearchPageView() {
                     value={peerDescription}
                     onChange={(e) => setPeerDescription(e.target.value)}
                     placeholder="What will you help your peer learn, debug, or practice? Describe your approach..."
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
                   />
                 </div>
 
@@ -1123,7 +893,7 @@ export default function SearchPageView() {
                     value={peerAvailability}
                     onChange={(e) => setPeerAvailability(e.target.value)}
                     placeholder="e.g. Weekdays 6 PM - 9 PM IST, Weekends anytime"
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
                   />
                 </div>
 
@@ -1131,10 +901,10 @@ export default function SearchPageView() {
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <div className="flex items-center justify-between text-xs font-bold text-slate-700">
                     <span>Pricing Model:</span>
-                    <span className="text-emerald-700 font-extrabold">100% Free Peer Exchange</span>
+                    <span className="text-blue-700 font-extrabold">100% Free Peer Exchange</span>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-500">
-                    No money involved. You receive <strong>+20 XP</strong> immediately upon publishing!
+                    No money involved. Publishing does not award XP.
                   </p>
                 </div>
 
@@ -1149,9 +919,9 @@ export default function SearchPageView() {
                   <button
                     type="submit"
                     disabled={isSubmittingPeerAd}
-                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:scale-[1.02] disabled:opacity-50"
+                    className="rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:scale-[1.02] disabled:opacity-50"
                   >
-                    {isSubmittingPeerAd ? "Publishing..." : "Publish Peer Ad (+20 XP)"}
+                    {isSubmittingPeerAd ? "Publishing..." : "Publish Peer Ad"}
                   </button>
                 </div>
               </form>
@@ -1162,4 +932,3 @@ export default function SearchPageView() {
     </div>
   );
 }
-
