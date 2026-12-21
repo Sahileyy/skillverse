@@ -1,5 +1,7 @@
 # SkillVerse
 
+The internship module is documented in [INTERNSHIPS.md](INTERNSHIPS.md): company approval, internship posting, private applications, company review, storage limits and the additive database upgrade.
+
 A peer mentoring and collaboration app built with Next.js App Router, TypeScript, PostgreSQL, Prisma, Tailwind and the existing UI components.
 
 ## Local setup and Vercel

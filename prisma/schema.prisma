@@ -12,6 +12,7 @@ enum Role {
   STUDENT
   MENTOR
   ADMIN
+  COMPANY
 }
 
 enum PricingType {
@@ -71,23 +72,139 @@ model User {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  profile             Profile?
-  posts               Post[]               @relation("MentorPosts")
-  sentBookings        Booking[]            @relation("StudentBookings")
-  recvBookings        Booking[]            @relation("MentorBookings")
-  reviewsGiven        Review[]             @relation("ReviewsGiven")
-  reviewsRecv         Review[]             @relation("ReviewsRecv")
-  user1Conversations  Conversation[]       @relation("User1Conversations")
-  user2Conversations  Conversation[]       @relation("User2Conversations")
-  messages            Message[]
-  assessments         SkillAssessment[]
-  projectPosts        ProjectPost[]        @relation("ProjectAuthor")
-  projectJoinRequests ProjectJoinRequest[] @relation("StudentJoinRequests")
-  reportsCreated      Report[]             @relation("Reporter")
-  reportsReceived     Report[]             @relation("ReportedUser")
-  assessmentAttempts  AssessmentAttempt[]
-  pointEntries        PointEntry[]
-  learningPlans       LearningPlan[]
+  profile                Profile?
+  posts                  Post[]                  @relation("MentorPosts")
+  sentBookings           Booking[]               @relation("StudentBookings")
+  recvBookings           Booking[]               @relation("MentorBookings")
+  reviewsGiven           Review[]                @relation("ReviewsGiven")
+  reviewsRecv            Review[]                @relation("ReviewsRecv")
+  user1Conversations     Conversation[]          @relation("User1Conversations")
+  user2Conversations     Conversation[]          @relation("User2Conversations")
+  messages               Message[]
+  assessments            SkillAssessment[]
+  projectPosts           ProjectPost[]           @relation("ProjectAuthor")
+  projectJoinRequests    ProjectJoinRequest[]    @relation("StudentJoinRequests")
+  reportsCreated         Report[]                @relation("Reporter")
+  reportsReceived        Report[]                @relation("ReportedUser")
+  assessmentAttempts     AssessmentAttempt[]
+  pointEntries           PointEntry[]
+  learningPlans          LearningPlan[]
+  company                Company?
+  internshipApplications InternshipApplication[]
+}
+
+enum CompanyStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum InternshipStatus {
+  OPEN
+  CLOSED
+  REMOVED
+}
+
+enum ApplicationStatus {
+  APPLIED
+  SHORTLISTED
+  SELECTED
+  REJECTED
+  WITHDRAWN
+}
+
+model Company {
+  id                 String          @id @default(cuid())
+  userId             String          @unique
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  website            String
+  description        String
+  location           String
+  registrationNumber String
+  status             CompanyStatus   @default(PENDING)
+  reviewNotes        String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  internships        Internship[]
+  reviews            CompanyReview[]
+
+  @@index([status, createdAt])
+}
+
+// Identity changes require a fresh review. Decisions are retained for accountability.
+model CompanyReview {
+  id        String        @id @default(cuid())
+  companyId String
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorId   String
+  status    CompanyStatus
+  reason    String
+  createdAt DateTime      @default(now())
+}
+
+model Internship {
+  id               String                  @id
+  companyId        String
+  company          Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title            String
+  description      String
+  skills           String[]
+  eligibility      String
+  durationWeeks    Int
+  workMode         String
+  location         String
+  stipendMonthly   Int
+  currency         String                  @default("INR")
+  deadline         DateTime
+  status           InternshipStatus        @default(OPEN)
+  moderationReason String?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  applications     InternshipApplication[]
+
+  @@index([companyId, createdAt])
+  @@index([status, deadline, createdAt])
+}
+
+model InternshipApplication {
+  id              String             @id @default(cuid())
+  internshipId    String
+  internship      Internship         @relation(fields: [internshipId], references: [id], onDelete: Cascade)
+  studentId       String
+  student         User               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  profileSnapshot Json
+  coverLetter     String
+  status          ApplicationStatus  @default(APPLIED)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  resume          ApplicationResume?
+  events          ApplicationEvent[]
+
+  @@unique([internshipId, studentId])
+  @@index([studentId, createdAt])
+}
+
+model ApplicationEvent {
+  id            String                @id @default(cuid())
+  applicationId String
+  application   InternshipApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actorId       String
+  status        ApplicationStatus
+  note          String
+  createdAt     DateTime              @default(now())
+}
+
+// Small private PDFs only. Never selected by list queries or served as public assets.
+model ApplicationResume {
+  applicationId String                @id
+  application   InternshipApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  filename      String
+  bytes         Bytes
+  expiresAt     DateTime
+
+  @@index([expiresAt])
 }
 
 // 2. Profile

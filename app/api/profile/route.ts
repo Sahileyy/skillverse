@@ -47,6 +47,8 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json();
+    if (session.role === "COMPANY")
+      return NextResponse.json({ error: "Manage your company profile in the company workspace." }, { status: 403 });
     const parsed = profileUpdateSchema.safeParse(body);
 
     if (!parsed.success) {

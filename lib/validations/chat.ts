@@ -21,7 +21,7 @@ export type ChatUser = {
   id: string;
   name: string;
   image: string | null;
-  role: "STUDENT" | "MENTOR" | "ADMIN";
+  role: "STUDENT" | "MENTOR" | "ADMIN" | "COMPANY";
   profile: { headline: string | null } | null;
 };
 

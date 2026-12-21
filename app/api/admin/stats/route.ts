@@ -14,6 +14,7 @@ export async function GET() {
       studentUsers,
       mentorUsers,
       adminUsers,
+      companyUsers,
       totalPosts,
       freePosts,
       paidPosts,
@@ -29,6 +30,7 @@ export async function GET() {
       prisma.user.count({ where: { role: "STUDENT" } }),
       prisma.user.count({ where: { role: "MENTOR" } }),
       prisma.user.count({ where: { role: "ADMIN" } }),
+      prisma.user.count({ where: { role: "COMPANY" } }),
       prisma.post.count(),
       prisma.post.count({ where: { pricingType: "FREE" } }),
       prisma.post.count({ where: { pricingType: "PAID" } }),
@@ -124,6 +126,7 @@ export async function GET() {
             students: studentUsers,
             mentors: mentorUsers,
             admins: adminUsers,
+            companies: companyUsers,
           },
           posts: {
             total: totalPosts,

@@ -133,7 +133,7 @@ export default function BookingRequestForm({
         >
           Manage your slots in the studio →
         </Link>
-      ) : user && user.role === "ADMIN" ? (
+      ) : user && (user.role === "ADMIN" || user.role === "COMPANY") ? (
         <p className="mt-5 text-sm text-slate-500">
           Use a learning account to request sessions. You can contact this
           person in Messages.

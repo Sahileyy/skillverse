@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: "Please sign in" }, { status: 401 });
+    if (session.role === "COMPANY") return NextResponse.json({ error: "Use a learning account for skill guidance" }, { status: 403 });
     if (!(await allowRequest("profile-guidance", session.id, 10, 3600000))) return NextResponse.json({ error: "Up to 10 guidance requests per hour" }, { status: 429 });
     const body = await req.json();
     const parsed = validateSkillsRequestSchema.safeParse(body);

@@ -54,7 +54,7 @@ const getMentor = cache(async (id: string) => {
       _count: { select: { recvBookings: { where: { status: "COMPLETED", mentorConfirmedAt: { not: null }, studentConfirmedAt: { not: null } } } } },
     },
   });
-  if (!mentor || mentor.role === "ADMIN") notFound();
+  if (!mentor || (mentor.role !== "STUDENT" && mentor.role !== "MENTOR")) notFound();
   const ratings = await prisma.review.aggregate({
     where: { targetId: id, booking: { status: "COMPLETED", mentorConfirmedAt: { not: null }, studentConfirmedAt: { not: null } } },
     _avg: { rating: true },

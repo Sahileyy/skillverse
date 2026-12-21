@@ -14,6 +14,9 @@ const pageNames: Record<string, string> = {
   "/mentor/dashboard": "My studio",
   "/profile": "My profile",
   "/admin": "Administration",
+  "/company": "Company workspace",
+  "/internships": "Internships",
+  "/internships/applications": "My applications",
 };
 
 export default function WorkspaceShell({ children }: { children: ReactNode }) {
@@ -27,7 +30,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
             <span>SkillVerse</span>
             <span className="text-slate-300">/</span>
             <span className="text-slate-700">
-              {pageNames[pathname] || "Mentor profile"}
+              {pageNames[pathname] || (pathname.startsWith("/internships/") ? "Internship details" : "Mentor profile")}
             </span>
           </div>
           {children}

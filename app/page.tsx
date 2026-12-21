@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const session = await getSession();
   if (session?.role === "ADMIN") redirect("/admin");
+  if (session?.role === "COMPANY") redirect("/company");
 
   let data: import("@/components/home/home-sections").HomeData = {
     mentors: [],

@@ -40,6 +40,7 @@ export async function POST(request: Request) {
         { status: 401 },
       );
     const parsed = schema.safeParse(await request.json());
+    if (session.role === "COMPANY") return NextResponse.json({ error: "Use a learning account for roadmaps" }, { status: 403 });
     if (!parsed.success)
       return NextResponse.json(
         { error: parsed.error.issues[0].message },

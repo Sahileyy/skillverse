@@ -26,7 +26,7 @@ export async function projectUser() {
       select: { id: true, role: true },
     }));
   if (!user) throw new ProjectError("Please sign in to continue.", 401);
-  if (user.role === "ADMIN")
+  if (user.role !== "STUDENT" && user.role !== "MENTOR")
     throw new ProjectError(
       "Use a student or mentor account for community projects.",
       403,

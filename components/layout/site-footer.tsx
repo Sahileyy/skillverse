@@ -15,6 +15,7 @@ const linkGroups = [
     title: "Community",
     links: [
       { label: "Explore projects", href: "/community" },
+      { label: "Internships", href: "/internships" },
       { label: "Messages", href: "/messages" },
     ],
   },
@@ -23,6 +24,7 @@ const linkGroups = [
     links: [
       { label: "My profile", href: "/profile" },
       { label: "Mentor studio", href: "/mentor/dashboard" },
+      { label: "Company workspace", href: "/company" },
     ],
   },
   {

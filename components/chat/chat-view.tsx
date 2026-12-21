@@ -473,7 +473,7 @@ function ChatWorkspace({
                     </h2>
                     <p className="truncate text-[11px] text-slate-500">
                       {active.user.profile?.headline ||
-                        (active.user.role === "MENTOR" ? "Mentor" : "Peer")}
+                        (active.user.role === "MENTOR" ? "Mentor" : active.user.role === "COMPANY" ? "Company" : "Peer")}
                     </p>
                   </div>
                 </div>

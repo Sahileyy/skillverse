@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: Request) {
   try {
     const user = await requireBookingUser();
-    if (user.role === "ADMIN")
+    if (user.role !== "STUDENT" && user.role !== "MENTOR")
       throw new BookingError("Use a learning account to request sessions", 403);
     const parsed = createBookingSchema.safeParse(await request.json());
     if (!parsed.success)
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
       if (
         post.status !== "ACTIVE" ||
         post.pricingType !== "FREE" ||
-        post.user.role === "ADMIN"
+        (post.user.role !== "STUDENT" && post.user.role !== "MENTOR")
       )
         throw new BookingError(
           "Only active free offerings can be requested",

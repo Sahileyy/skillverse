@@ -501,6 +501,25 @@ html {
 }
 
 /* 21st.dev / Motion Primitives effects, tuned to the existing logo palette. */
+.internship-area { color: var(--brand-ink, #07102a); }
+.internship-form { display: flex; flex-direction: column; gap: 1.25rem; }
+.internship-form label { display: block; font-size: .8125rem; font-weight: 500; line-height: 1.6; }
+.internship-form label.flex { display: flex; }
+.internship-form :is(input:not([type="checkbox"]), textarea, select) {
+  display: block; width: 100%; margin-top: .5rem; border: 1px solid #dce2f2;
+  border-radius: .75rem; padding: .75rem; background: white; color: #07102a; font-size: .875rem;
+}
+.internship-form input[type="checkbox"] { width: 1rem; height: 1rem; flex-shrink: 0; accent-color: #5847ff; }
+.internship-form :is(input, textarea, select):focus-visible { outline: 2px solid #5847ff; outline-offset: 2px; }
+.internship-primary, .internship-secondary { border-radius: .75rem; padding: .75rem 1.125rem; font-size: .8125rem; font-weight: 600; line-height: 1.5; transition: background-color 150ms; }
+.internship-primary { background: #231b85; color: white; border: 1px solid #231b85; }
+.internship-primary:hover { background: #3426ad; }
+.internship-secondary { background: white; color: #07102a; border: 1px solid #dce2f2; }
+.internship-secondary:hover { background: #f4f6ff; }
+.internship-area :is(button, input, select, textarea):disabled, .internship-form :disabled { opacity: .5; cursor: not-allowed; }
+.internship-area :is(button, a):focus-visible { outline: 2px solid #5847ff; outline-offset: 3px; }
+.internship-notice { border: 1px solid #dce2f2; border-radius: 1rem; padding: 1.5rem; background: #f8faff; font-size: .875rem; line-height: 1.75; }
+
 .spotlight-card {
   position: relative;
   isolation: isolate;

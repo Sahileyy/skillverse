@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useAuth } from "@/components/auth/auth-context";
 
 type LoginModalProps = {
@@ -52,6 +53,7 @@ export default function LoginModal({ onClose }: LoginModalProps) {
           if (result.user?.role === "ADMIN") {
             router.push("/admin");
           }
+          if (result.user?.role === "COMPANY") router.push("/company");
         } else {
           setErrorMessage(result.error || "Failed to sign in");
         }
@@ -106,6 +108,7 @@ export default function LoginModal({ onClose }: LoginModalProps) {
           </button>
         </div>
 
+        {!user && <p className="py-2 text-xs text-slate-500">Hiring interns? <Link href="/company" onClick={onClose} className="font-semibold text-indigo-700 underline">Register a company</Link></p>}
         {user ? (
           <div className="py-3 text-center">
             <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-slate-900 text-white font-bold text-lg shadow-sm">

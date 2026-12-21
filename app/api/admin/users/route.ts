@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 
     if (
       role !== "ALL" &&
-      (role === "STUDENT" || role === "MENTOR" || role === "ADMIN")
+      (role === "STUDENT" || role === "MENTOR" || role === "ADMIN" || role === "COMPANY")
     ) {
       whereClause.role = role as Role;
     }
@@ -128,6 +128,8 @@ export async function PATCH(req: NextRequest) {
         where: { id: input.userId },
       });
       if (!existing) return null;
+      if (existing.role === "COMPANY")
+        return "company" as const;
       if (
         existing.role === "ADMIN" &&
         input.role &&
@@ -164,6 +166,8 @@ export async function PATCH(req: NextRequest) {
     });
     if (updatedUser === null)
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (updatedUser === "company")
+      return NextResponse.json({ error: "Company accounts use company approval and suspension, not learning roles or XP adjustments." }, { status: 409 });
     if (updatedUser === "conflict")
       return NextResponse.json(
         { error: "This adjustment ID was already used for different details" },

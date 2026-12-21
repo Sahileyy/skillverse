@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
 
     const isStudent = user.role === "STUDENT";
 
-    if (user.role === "ADMIN") return NextResponse.json({ error: "Use a mentor or student account to publish" }, { status: 403 });
+    if (user.role !== "STUDENT" && user.role !== "MENTOR") return NextResponse.json({ error: "Use a mentor or student account to publish" }, { status: 403 });
     if (pricingType !== "FREE") return NextResponse.json({ error: "All sessions are free on this platform. Payments are not supported." }, { status: 400 });
     if (!(await allowRequest("offering-publish", user.id, 5, 3600000))) return NextResponse.json({ error: "Up to 5 offerings per hour" }, { status: 429 });
     const targetRole = user.role;

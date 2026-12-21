@@ -321,15 +321,15 @@ export default function HomeSections({ data }: { data: HomeData }) {
         </div>
       </section>
 
-      {/* 3. SESSION FORMATS SPOTLIGHT */}
+      {/* 3. PLATFORM FEATURES */}
       <section id="sessions" className="border-y border-slate-200/80 bg-slate-50/60 px-4 py-12 sm:px-8 sm:py-20">
         <div className="mx-auto max-w-6xl">
           <div className="text-center">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-              Flexible Ways to Connect & Learn
+              Learn, Collaborate & Find Opportunities
             </h2>
             <p className="mx-auto mt-2 sm:mt-3 max-w-2xl text-xs sm:text-sm text-slate-600">
-              Whether you need a quick 15-minute doubt clearance or a structured multi-week project roadmap.
+              Connect with mentors, build with other students, and apply for internships through SkillVerse.
             </p>
           </div>
 
@@ -342,14 +342,14 @@ export default function HomeSections({ data }: { data: HomeData }) {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                 </svg>
               </div>
-              <h3 className="mt-4 sm:mt-5 text-base sm:text-lg font-bold text-slate-900">1:1 Mentorship Call</h3>
+              <h3 className="mt-4 sm:mt-5 text-base sm:text-lg font-bold text-slate-900">Free 1:1 Mentorship</h3>
               <p className="mt-1.5 sm:mt-2 text-xs leading-relaxed text-slate-600">
-                Direct live video conversation. Get unstuck on coding problems, architecture decisions, or career strategy.
+                Choose a mentor offering and request an available slot. Once the mentor accepts, view the confirmation and meeting link, and stay in touch through private chat.
               </p>
               <div className="mt-3 sm:mt-4 flex items-center gap-2 text-xs font-semibold text-blue-600">
-                <span>Free community sessions</span>
+                <span>Mentor approval</span>
                 <span>•</span>
-                <span>30-45 mins</span>
+                <span>Private chat</span>
               </div>
             </div>
 
@@ -361,14 +361,14 @@ export default function HomeSections({ data }: { data: HomeData }) {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
                 </svg>
               </div>
-              <h3 className="mt-4 sm:mt-5 text-base sm:text-lg font-bold text-slate-900">Code & PR Review</h3>
+              <h3 className="mt-4 sm:mt-5 text-base sm:text-lg font-bold text-slate-900">Community Projects</h3>
               <p className="mt-1.5 sm:mt-2 text-xs leading-relaxed text-slate-600">
-                Submit your repository or Pull Request for thorough inspection on architecture, best practices, and performance.
+                Browse projects by skill, request to join a team, or publish your own project. Project owners review requests and approve their collaborators.
               </p>
               <div className="mt-3 sm:mt-4 flex items-center gap-2 text-xs font-semibold text-blue-600">
-                <span>Async & Live</span>
+                <span>Join requests</span>
                 <span>•</span>
-                <span>Detailed Notes</span>
+                <span>Owner approval</span>
               </div>
             </div>
 
@@ -380,14 +380,14 @@ export default function HomeSections({ data }: { data: HomeData }) {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
               </div>
-              <h3 className="mt-4 sm:mt-5 text-base sm:text-lg font-bold text-slate-900">Portfolio & Resume Audit</h3>
+              <h3 className="mt-4 sm:mt-5 text-base sm:text-lg font-bold text-slate-900">Internship Applications</h3>
               <p className="mt-1.5 sm:mt-2 text-xs leading-relaxed text-slate-600">
-                Constructive feedback on your GitHub, resume, and UI case studies to stand out in technical interviews.
+                Browse openings from admin-approved companies. Apply with your profile and PDF resume, then track shortlisting, selection, or rejection in My Applications.
               </p>
               <div className="mt-3 sm:mt-4 flex items-center gap-2 text-xs font-semibold text-indigo-600">
-                <span>Actionable feedback</span>
+                <span>Profile & resume</span>
                 <span>•</span>
-                <span>Interview Prep</span>
+                <span>Status tracking</span>
               </div>
             </div>
           </div>
@@ -764,77 +764,6 @@ export default function HomeSections({ data }: { data: HomeData }) {
         </div>
       </section>
 
-      {/* 7. FINAL CALL TO ACTION */}
-      <section className="bg-[#edf2ff] px-4 py-14 text-slate-950 sm:px-8 sm:py-20">
-        <div className="mx-auto max-w-4xl text-center">
-          <h2 className="text-2xl font-extrabold tracking-tight sm:text-5xl">
-            Ready to Share Your Skills or Learn Something New?
-          </h2>
-          <p className="mx-auto mt-3 sm:mt-5 max-w-2xl text-xs sm:text-base text-slate-600">
-            Join a thriving peer ecosystem of student engineers, product designers, and senior mentors.
-          </p>
-
-          <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
-            {user?.role === "MENTOR" ? (
-              <>
-                <Link
-                  href="/mentor/dashboard"
-                  className="w-full sm:w-auto inline-flex items-center justify-center h-11 sm:h-12 rounded-xl bg-indigo-600 px-6 sm:px-7 text-xs sm:text-sm font-bold text-white transition hover:bg-indigo-700 active:scale-95 shadow-sm shadow-indigo-200/50"
-                >
-                  Go to Mentor Studio →
-                </Link>
-                <Link
-                  href="/community"
-                  className="w-full sm:w-auto inline-flex items-center justify-center h-11 sm:h-12 rounded-xl border border-indigo-200 px-6 sm:px-7 text-xs sm:text-sm font-semibold text-indigo-900 transition hover:bg-white hover:border-indigo-300 active:scale-95"
-                >
-                  Explore Community Projects
-                </Link>
-              </>
-            ) : user?.role === "ADMIN" ? (
-              <>
-                <Link
-                  href="/admin"
-                  className="w-full sm:w-auto inline-flex items-center justify-center h-11 sm:h-12 rounded-xl bg-indigo-600 px-6 sm:px-7 text-xs sm:text-sm font-bold text-white transition hover:bg-indigo-500 active:scale-95 shadow-lg shadow-indigo-500/20"
-                >
-                  Admin Command Center →
-                </Link>
-              </>
-            ) : user ? (
-              <>
-                <Link
-                  href="/search"
-                  className="w-full sm:w-auto inline-flex items-center justify-center h-11 sm:h-12 rounded-xl bg-indigo-600 px-6 sm:px-7 text-xs sm:text-sm font-bold text-white transition hover:bg-indigo-700 active:scale-95"
-                >
-                  Find a Mentor →
-                </Link>
-                <Link
-                  href="/mentor/dashboard"
-                  className="w-full sm:w-auto inline-flex items-center justify-center h-11 sm:h-12 rounded-xl border border-indigo-200 px-6 sm:px-7 text-xs sm:text-sm font-semibold text-indigo-900 transition hover:bg-white hover:border-indigo-300 active:scale-95"
-                >
-                  Become a Mentor
-                </Link>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={openLoginModal}
-                  className="w-full sm:w-auto h-11 sm:h-12 rounded-xl bg-indigo-600 px-6 sm:px-7 text-xs sm:text-sm font-bold text-white transition hover:bg-indigo-700 active:scale-95 cursor-pointer"
-                >
-                  Get Started for Free →
-                </button>
-                <button
-                  type="button"
-                  onClick={openLoginModal}
-                  className="w-full sm:w-auto h-11 sm:h-12 rounded-xl border border-indigo-200 px-6 sm:px-7 text-xs sm:text-sm font-semibold text-indigo-900 transition hover:bg-white hover:border-indigo-300 active:scale-95 cursor-pointer"
-                >
-                  Become a Mentor
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </section>
     </>
   );
 }

@@ -36,9 +36,11 @@ const studentLinks: NavbarLink[] = [
   { label: "Skill Assessment", href: "/assessment" },
   { label: "Career Roadmap", href: "/roadmap" },
   { label: "Community Projects", href: "/community" },
+  { label: "Internships", href: "/internships" },
 ];
 const mentorLinks: NavbarLink[] = [
   { label: "Mentor Studio", href: "/mentor/dashboard" },
+  { label: "Internships", href: "/internships" },
   { label: "Community Projects", href: "/community" },
   { label: "Accreditation", href: "/assessment?quiz=mentor_accreditation" },
   { label: "Messages", href: "/messages" },
@@ -84,6 +86,8 @@ export default function SiteHeader() {
         ? []
         : user?.role === "MENTOR"
           ? mentorLinks
+          : user?.role === "COMPANY"
+            ? [{ label: "Company workspace", href: "/company" }, { label: "Internships", href: "/internships" }]
           : studentLinks
   ).map((link) => ({ ...link, active: pathname === link.href.split("?")[0] }));
   const roleLabel =
@@ -91,10 +95,12 @@ export default function SiteHeader() {
       ? "Administrator"
       : user?.role === "MENTOR"
         ? "Mentor"
+        : user?.role === "COMPANY" ? "Company"
         : "Member";
   const xp = user?.xp ?? 0;
   const accountLinks = [
-    { label: "My Profile", href: "/profile" },
+    { label: user?.role === "COMPANY" ? "Company profile" : "My Profile", href: user?.role === "COMPANY" ? "/company" : "/profile" },
+    ...(user?.role === "STUDENT" || user?.role === "MENTOR" ? [{ label: "My applications", href: "/internships/applications" }] : []),
     ...(user?.role !== "ADMIN"
       ? [{ label: "Direct Messages", href: "/messages" }]
       : []),
@@ -107,7 +113,7 @@ export default function SiteHeader() {
 
   const brand = (
     <Link
-      href={user?.role === "ADMIN" ? "/admin" : "/"}
+      href={user?.role === "ADMIN" ? "/admin" : user?.role === "COMPANY" ? "/company" : "/"}
       className="flex flex-col rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600"
     >
       <Image
@@ -159,7 +165,7 @@ export default function SiteHeader() {
               </Link>
             )}
             <Link
-              href="/profile"
+              href={user.role === "COMPANY" ? "/company" : "/profile"}
               aria-label="My Profile"
               className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 lg:hidden"
             >
@@ -204,7 +210,7 @@ export default function SiteHeader() {
                     </p>
                     <p className="mt-2 text-xs text-indigo-700">
                       {roleLabel}
-                      {user.role !== "ADMIN" &&
+                      {(user.role === "STUDENT" || user.role === "MENTOR") &&
                         ` · Level ${Math.floor(xp / 100) + 1} · ${xp} XP`}
                     </p>
                   </div>
@@ -275,7 +281,7 @@ export default function SiteHeader() {
                 <p className="truncate text-sm font-semibold">{user.name}</p>
                 <p className="text-xs text-slate-500">
                   {roleLabel}
-                  {user.role !== "ADMIN" && ` · ${xp} XP`}
+                  {(user.role === "STUDENT" || user.role === "MENTOR") && ` · ${xp} XP`}
                 </p>
               </div>
             </div>

@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: Request) {
   try {
     const user = await requireBookingUser();
-    if (user.role === "ADMIN")
+    if (user.role !== "STUDENT" && user.role !== "MENTOR")
       throw new BookingError("Use a learning account", 403);
     const parsed = slotSchema.safeParse(await request.json());
     if (!parsed.success)

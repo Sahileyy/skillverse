@@ -723,7 +723,7 @@ async function assessmentUser() {
       include: { profile: true },
     }));
   if (!user) throw new AssessmentError("Sign in to start an assessment", 401);
-  if (user.role === "ADMIN")
+  if (user.role !== "STUDENT" && user.role !== "MENTOR")
     throw new AssessmentError("Use a learning account for assessments", 403);
   return user;
 }

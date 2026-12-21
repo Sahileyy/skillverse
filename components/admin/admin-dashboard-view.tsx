@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { useLoginModal } from "@/components/auth/login-modal-provider";
 import { getBadgeForXp } from "@/lib/badges";
 import { Shield, AlertTriangle, Check, X } from "@/components/ui/icons";
+import AdminInternships from "@/components/internships/admin-internships";
 
 type PlatformMetrics = {
   users: {
@@ -13,6 +14,7 @@ type PlatformMetrics = {
     students: number;
     mentors: number;
     admins: number;
+    companies: number;
   };
   posts: {
     total: number;
@@ -37,7 +39,7 @@ type AdminUser = {
   name: string;
   email: string;
   image: string | null;
-  role: "STUDENT" | "MENTOR" | "ADMIN";
+  role: "STUDENT" | "MENTOR" | "ADMIN" | "COMPANY";
   xp: number;
   completedActivities: string[];
   createdAt: string;
@@ -121,7 +123,7 @@ type AdminReport = {
   } | null;
 };
 
-type TabType = "overview" | "users" | "posts" | "reports" | "sessions";
+type TabType = "overview" | "users" | "posts" | "reports" | "sessions" | "internships";
 
 export default function AdminDashboardView() {
   const { user, login, logout, refreshUser, isLoading: isAuthLoading } = useAuth();
@@ -137,7 +139,7 @@ export default function AdminDashboardView() {
 
   // Search & Filter state
   const [userSearch, setUserSearch] = useState("");
-  const [userRoleFilter, setUserRoleFilter] = useState<"ALL" | "STUDENT" | "MENTOR" | "ADMIN">("ALL");
+  const [userRoleFilter, setUserRoleFilter] = useState<"ALL" | "STUDENT" | "MENTOR" | "ADMIN" | "COMPANY">("ALL");
   const [postSearch, setPostSearch] = useState("");
   const [postRoleFilter, setPostRoleFilter] = useState<"ALL" | "STUDENT" | "MENTOR">("ALL");
   const [postStatusFilter, setPostStatusFilter] = useState<"ALL" | "ACTIVE" | "PAUSED" | "REMOVED">("ALL");
@@ -622,6 +624,7 @@ export default function AdminDashboardView() {
               { id: "users", label: `Users Directory (${usersList.length})` },
               { id: "posts", label: `Skill Ads (${postsList.length})` },
               { id: "sessions", label: "Sessions" },
+              { id: "internships", label: "Companies & Internships" },
               { id: "reports", label: `Moderation Flags (${reportsList.length})` },
             ].map((tab) => (
               <button
@@ -855,7 +858,7 @@ export default function AdminDashboardView() {
 
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-slate-500">Filter Role:</span>
-                {(["ALL", "STUDENT", "MENTOR", "ADMIN"] as const).map((r) => (
+                {(["ALL", "STUDENT", "MENTOR", "ADMIN", "COMPANY"] as const).map((r) => (
                   <button
                     key={r}
                     type="button"
@@ -939,12 +942,13 @@ export default function AdminDashboardView() {
                               <button
                                 type="button"
                                 onClick={() => {
+                                  if (u.role === "COMPANY") { setActiveTab("internships"); return; }
                                   setSelectedUserForEdit(u);
                                   setNewRole(u.role);
                                 }}
                                 className="rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition"
                               >
-                                Edit Role / XP
+                                {u.role === "COMPANY" ? "Manage company" : "Edit Role / XP"}
                               </button>
                               {u.id !== user.id && (
                                 <button
@@ -1128,6 +1132,7 @@ export default function AdminDashboardView() {
         )}
 
         {activeTab === "sessions" && <AdminSessions />}
+        {activeTab === "internships" && <AdminInternships />}
         {/* TAB 4: MODERATION REPORTS */}
         {activeTab === "reports" && (
           <div className="space-y-6 animate-fade-in">
